@@ -2,14 +2,15 @@
  * Tests for qoder-wizard: model discovery, config validity, loop guard.
  * Run: npx vitest run packages/coding-agent/examples/extensions/qoder-wizard/index.test.ts
  */
+
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fetchModelCatalogue } from "./index.ts";
-import { Value } from "typebox/value";
 import { Type } from "typebox";
+import { Value } from "typebox/value";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { fetchModelCatalogue } from "./index.ts";
 
 /**
  * Mirror of Pi's official ModelsConfigSchema (packages/coding-agent/src/core/
@@ -18,245 +19,231 @@ import { Type } from "typebox";
  * resolution under vitest. Field shapes are copied verbatim from that schema.
  */
 const THINKING_FORMAT_VALUES = [
-  "openai",
-  "openrouter",
-  "deepseek",
-  "together",
-  "baseten",
-  "zai",
-  "qwen",
-  "qwen-chat-template",
-  "chat-template",
-  "string-thinking",
+	"openai",
+	"openrouter",
+	"deepseek",
+	"together",
+	"baseten",
+	"zai",
+	"qwen",
+	"qwen-chat-template",
+	"chat-template",
+	"string-thinking",
 ] as const;
 const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 
 const LevelMapValue = Type.Union([Type.String(), Type.Null()]);
-const LevelMapSchema = Type.Object(
-  Object.fromEntries(LEVELS.map((level) => [level, Type.Optional(LevelMapValue)])),
-);
+const LevelMapSchema = Type.Object(Object.fromEntries(LEVELS.map((level) => [level, Type.Optional(LevelMapValue)])));
 const SamplingParamsSchema = Type.Record(Type.String(), Type.Unknown());
 const SamplingParamsByLevelSchema = Type.Object(
-  Object.fromEntries(LEVELS.map((level) => [level, Type.Optional(SamplingParamsSchema)])),
+	Object.fromEntries(LEVELS.map((level) => [level, Type.Optional(SamplingParamsSchema)])),
 );
 const CompatSchema = Type.Object(
-  {
-    thinkingFormat: Type.Optional(
-      Type.Union(THINKING_FORMAT_VALUES.map((v) => Type.Literal(v))),
-    ),
-  },
-  { additionalProperties: true },
+	{
+		thinkingFormat: Type.Optional(Type.Union(THINKING_FORMAT_VALUES.map((v) => Type.Literal(v)))),
+	},
+	{ additionalProperties: true },
 );
 const CostSchema = Type.Object(
-  {
-    input: Type.Number(),
-    output: Type.Number(),
-    cacheRead: Type.Number(),
-    cacheWrite: Type.Number(),
-  },
-  { additionalProperties: true },
+	{
+		input: Type.Number(),
+		output: Type.Number(),
+		cacheRead: Type.Number(),
+		cacheWrite: Type.Number(),
+	},
+	{ additionalProperties: true },
 );
 const InputLimitsSchema = Type.Object({
-  maxRequestBytes: Type.Optional(Type.Integer({ minimum: 1 })),
-  images: Type.Optional(
-    Type.Object({
-      resize: Type.Optional(
-        Type.Object({
-          maxWidth: Type.Optional(Type.Integer({ minimum: 1 })),
-          maxHeight: Type.Optional(Type.Integer({ minimum: 1 })),
-          maxBytes: Type.Optional(Type.Integer({ minimum: 1 })),
-          jpegQuality: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
-        }),
-      ),
-      maxPerMessage: Type.Optional(Type.Integer({ minimum: 1 })),
-      maxPerRequest: Type.Optional(Type.Integer({ minimum: 1 })),
-    }),
-  ),
+	maxRequestBytes: Type.Optional(Type.Integer({ minimum: 1 })),
+	images: Type.Optional(
+		Type.Object({
+			resize: Type.Optional(
+				Type.Object({
+					maxWidth: Type.Optional(Type.Integer({ minimum: 1 })),
+					maxHeight: Type.Optional(Type.Integer({ minimum: 1 })),
+					maxBytes: Type.Optional(Type.Integer({ minimum: 1 })),
+					jpegQuality: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+				}),
+			),
+			maxPerMessage: Type.Optional(Type.Integer({ minimum: 1 })),
+			maxPerRequest: Type.Optional(Type.Integer({ minimum: 1 })),
+		}),
+	),
 });
 const ModelDefSchema = Type.Object({
-  id: Type.String({ minLength: 1 }),
-  name: Type.Optional(Type.String({ minLength: 1 })),
-  api: Type.Optional(Type.String({ minLength: 1 })),
-  baseUrl: Type.Optional(Type.String({ minLength: 1 })),
-  reasoning: Type.Optional(Type.Boolean()),
-  thinkingLevelMap: Type.Optional(LevelMapSchema),
-  input: Type.Optional(
-    Type.Array(Type.Union([Type.Literal("text"), Type.Literal("image")])),
-  ),
-  inputLimits: Type.Optional(InputLimitsSchema),
-  cost: Type.Optional(CostSchema),
-  promptCache: Type.Optional(
-    Type.Object({
-      short: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
-      long: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
-    }),
-  ),
-  contextWindow: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
-  maxTokens: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
-  samplingParams: Type.Optional(SamplingParamsSchema),
-  samplingParamsByThinkingLevel: Type.Optional(SamplingParamsByLevelSchema),
-  headers: Type.Optional(Type.Record(Type.String(), Type.String())),
-  compat: Type.Optional(CompatSchema),
+	id: Type.String({ minLength: 1 }),
+	name: Type.Optional(Type.String({ minLength: 1 })),
+	api: Type.Optional(Type.String({ minLength: 1 })),
+	baseUrl: Type.Optional(Type.String({ minLength: 1 })),
+	reasoning: Type.Optional(Type.Boolean()),
+	thinkingLevelMap: Type.Optional(LevelMapSchema),
+	input: Type.Optional(Type.Array(Type.Union([Type.Literal("text"), Type.Literal("image")]))),
+	inputLimits: Type.Optional(InputLimitsSchema),
+	cost: Type.Optional(CostSchema),
+	promptCache: Type.Optional(
+		Type.Object({
+			short: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+			long: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+		}),
+	),
+	contextWindow: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+	maxTokens: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+	samplingParams: Type.Optional(SamplingParamsSchema),
+	samplingParamsByThinkingLevel: Type.Optional(SamplingParamsByLevelSchema),
+	headers: Type.Optional(Type.Record(Type.String(), Type.String())),
+	compat: Type.Optional(CompatSchema),
 });
 const WizardOutputSchema = Type.Object({
-  $schema: Type.Optional(Type.String()),
-  providers: Type.Record(
-    Type.String(),
-    Type.Object({
-      name: Type.Optional(Type.String({ minLength: 1 })),
-      baseUrl: Type.Optional(Type.String({ minLength: 1 })),
-      apiKey: Type.Optional(Type.String({ minLength: 1 })),
-      api: Type.Optional(Type.String({ minLength: 1 })),
-      headers: Type.Optional(Type.Record(Type.String(), Type.String())),
-      compat: Type.Optional(CompatSchema),
-      authHeader: Type.Optional(Type.Boolean()),
-      models: Type.Optional(Type.Array(ModelDefSchema)),
-    }),
-  ),
+	$schema: Type.Optional(Type.String()),
+	providers: Type.Record(
+		Type.String(),
+		Type.Object({
+			name: Type.Optional(Type.String({ minLength: 1 })),
+			baseUrl: Type.Optional(Type.String({ minLength: 1 })),
+			apiKey: Type.Optional(Type.String({ minLength: 1 })),
+			api: Type.Optional(Type.String({ minLength: 1 })),
+			headers: Type.Optional(Type.Record(Type.String(), Type.String())),
+			compat: Type.Optional(CompatSchema),
+			authHeader: Type.Optional(Type.Boolean()),
+			models: Type.Optional(Type.Array(ModelDefSchema)),
+		}),
+	),
 });
 
 describe("qoder-wizard model discovery", () => {
-  let server: Server;
-  let baseUrl: string;
+	let server: Server;
+	let baseUrl: string;
 
-  beforeEach(async () => {
-    server = createServer((req, res) => {
-      if (req.url === "/v1/models") {
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
-            object: "list",
-            data: [
-              { id: "gpt-4o", meta: { contextWindow: 128000, maxTokens: 16384 } },
-              { id: "gpt-4o-mini", meta: { contextWindow: 128000 } },
-              { object: "model" }, // malformed row — must be skipped
-            ],
-          }),
-        );
-        return;
-      }
-      res.writeHead(404);
-      res.end();
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const addr = server.address();
-    if (!addr || typeof addr === "string") throw new Error("no addr");
-    baseUrl = `http://127.0.0.1:${addr.port}/v1`;
-  });
+	beforeEach(async () => {
+		server = createServer((req, res) => {
+			if (req.url === "/v1/models") {
+				res.writeHead(200, { "content-type": "application/json" });
+				res.end(
+					JSON.stringify({
+						object: "list",
+						data: [
+							{ id: "gpt-4o", meta: { contextWindow: 128000, maxTokens: 16384 } },
+							{ id: "gpt-4o-mini", meta: { contextWindow: 128000 } },
+							{ object: "model" }, // malformed row — must be skipped
+						],
+					}),
+				);
+				return;
+			}
+			res.writeHead(404);
+			res.end();
+		});
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const addr = server.address();
+		if (!addr || typeof addr === "string") throw new Error("no addr");
+		baseUrl = `http://127.0.0.1:${addr.port}/v1`;
+	});
 
-  afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())));
+	afterEach(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
-  it("parses /v1/models into DiscoveredModel[] (the 解析模型 button)", async () => {
-    const models = await fetchModelCatalogue(baseUrl);
-    expect(models).toHaveLength(2);
-    expect(models[0]).toEqual({
-      id: "gpt-4o",
-      contextWindow: 128000,
-      maxTokens: 16384,
-    });
-    expect(models[1].id).toBe("gpt-4o-mini");
-  });
+	it("parses /v1/models into DiscoveredModel[] (the 解析模型 button)", async () => {
+		const models = await fetchModelCatalogue(baseUrl);
+		expect(models).toHaveLength(2);
+		expect(models[0]).toEqual({
+			id: "gpt-4o",
+			contextWindow: 128000,
+			maxTokens: 16384,
+		});
+		expect(models[1].id).toBe("gpt-4o-mini");
+	});
 
-  it("throws a readable error on non-200", async () => {
-    await expect(fetchModelCatalogue(`${baseUrl}/nope`)).rejects.toThrow(/HTTP 404/);
-  });
+	it("throws a readable error on non-200", async () => {
+		await expect(fetchModelCatalogue(`${baseUrl}/nope`)).rejects.toThrow(/HTTP 404/);
+	});
 });
 
 describe("qoder-wizard config validity", () => {
-  it("written models.json carries the official $schema and all required model fields", () => {
-    // Simulate exactly what runWizard writes.
-    const config = {
-      $schema: "https://pi.dev/schemas/models.schema.json",
-      providers: {
-        "my-proxy": {
-          baseUrl: "https://api.example.com/v1",
-          api: "openai-completions",
-          apiKey: "$MY_PROXY_API_KEY",
-          models: [
-            {
-              id: "gpt-4o",
-              name: "gpt-4o",
-              api: "openai-completions",
-              reasoning: true,
-              input: ["text"],
-              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-              contextWindow: 128000,
-              maxTokens: 16384,
-            },
-          ],
-        },
-      },
-    };
-    const dir = mkdtempSync(join(tmpdir(), "qoder-wizard-"));
-    const path = join(dir, "models.json");
-    writeFileSync(path, JSON.stringify(config, null, 2));
-    const parsed = JSON.parse(readFileSync(path, "utf8"));
-    expect(parsed.$schema).toBe("https://pi.dev/schemas/models.schema.json");
-    const model = parsed.providers["my-proxy"].models[0];
-    for (const field of [
-      "id",
-      "name",
-      "reasoning",
-      "input",
-      "cost",
-      "contextWindow",
-      "maxTokens",
-    ]) {
-      expect(model).toHaveProperty(field);
-    }
-    expect(existsSync(path)).toBe(true);
-  });
+	it("written models.json carries the official $schema and all required model fields", () => {
+		// Simulate exactly what runWizard writes.
+		const config = {
+			$schema: "https://pi.dev/schemas/models.schema.json",
+			providers: {
+				"my-proxy": {
+					baseUrl: "https://api.example.com/v1",
+					api: "openai-completions",
+					apiKey: "$MY_PROXY_API_KEY",
+					models: [
+						{
+							id: "gpt-4o",
+							name: "gpt-4o",
+							api: "openai-completions",
+							reasoning: true,
+							input: ["text"],
+							cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+							contextWindow: 128000,
+							maxTokens: 16384,
+						},
+					],
+				},
+			},
+		};
+		const dir = mkdtempSync(join(tmpdir(), "qoder-wizard-"));
+		const path = join(dir, "models.json");
+		writeFileSync(path, JSON.stringify(config, null, 2));
+		const parsed = JSON.parse(readFileSync(path, "utf8"));
+		expect(parsed.$schema).toBe("https://pi.dev/schemas/models.schema.json");
+		const model = parsed.providers["my-proxy"].models[0];
+		for (const field of ["id", "name", "reasoning", "input", "cost", "contextWindow", "maxTokens"]) {
+			expect(model).toHaveProperty(field);
+		}
+		expect(existsSync(path)).toBe(true);
+	});
 
-  it("settings.json thinking level is one of the 7 official values", () => {
-    const levels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
-    const settings = {
-      $schema: "https://pi.dev/schemas/settings.schema.json",
-      defaultProvider: "my-proxy",
-      defaultModel: "my-proxy/gpt-4o",
-      defaultThinkingLevel: "high",
-    };
-    expect(levels).toContain(settings.defaultThinkingLevel);
-    expect(settings.$schema).toBe("https://pi.dev/schemas/settings.schema.json");
-  });
+	it("settings.json thinking level is one of the 7 official values", () => {
+		const levels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+		const settings = {
+			$schema: "https://pi.dev/schemas/settings.schema.json",
+			defaultProvider: "my-proxy",
+			defaultModel: "my-proxy/gpt-4o",
+			defaultThinkingLevel: "high",
+		};
+		expect(levels).toContain(settings.defaultThinkingLevel);
+		expect(settings.$schema).toBe("https://pi.dev/schemas/settings.schema.json");
+	});
 
-  it("all advanced fields written by the wizard validate against Pi's ModelsConfigSchema shape", () => {
-    // Mirrors exactly the object runWizard() builds, including the advanced
-    // fields: thinkingLevelMap, inputLimits, promptCache,
-    // samplingParamsByThinkingLevel, compat, headers, authHeader.
-    const config = {
-      $schema: "https://pi.dev/schemas/models.schema.json",
-      providers: {
-        "my-proxy": {
-          baseUrl: "https://api.example.com/v1",
-          api: "openai-completions",
-          apiKey: "$MY_PROXY_API_KEY",
-          authHeader: true,
-          headers: { "X-Trace": "1" },
-          compat: { thinkingFormat: "deepseek" },
-          models: [
-            {
-              id: "deepseek-reasoner",
-              name: "DeepSeek Reasoner",
-              api: "openai-completions",
-              reasoning: true,
-              thinkingLevelMap: { low: "low", high: "high", xhigh: null },
-              input: ["text", "image"],
-              inputLimits: {
-                maxRequestBytes: 20_000_000,
-                images: { maxPerMessage: 4, maxPerRequest: 8 },
-              },
-              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-              promptCache: { short: 300, long: 3600 },
-              contextWindow: 128000,
-              maxTokens: 16384,
-              samplingParams: { temperature: 0.6 },
-              samplingParamsByThinkingLevel: { high: { temperature: 0.2 } },
-              compat: { thinkingFormat: "deepseek" },
-            },
-          ],
-        },
-      },
-    };
-    expect(Value.Check(WizardOutputSchema, config)).toBe(true);
-  });
+	it("all advanced fields written by the wizard validate against Pi's ModelsConfigSchema shape", () => {
+		// Mirrors exactly the object runWizard() builds, including the advanced
+		// fields: thinkingLevelMap, inputLimits, promptCache,
+		// samplingParamsByThinkingLevel, compat, headers, authHeader.
+		const config = {
+			$schema: "https://pi.dev/schemas/models.schema.json",
+			providers: {
+				"my-proxy": {
+					baseUrl: "https://api.example.com/v1",
+					api: "openai-completions",
+					apiKey: "$MY_PROXY_API_KEY",
+					authHeader: true,
+					headers: { "X-Trace": "1" },
+					compat: { thinkingFormat: "deepseek" },
+					models: [
+						{
+							id: "deepseek-reasoner",
+							name: "DeepSeek Reasoner",
+							api: "openai-completions",
+							reasoning: true,
+							thinkingLevelMap: { low: "low", high: "high", xhigh: null },
+							input: ["text", "image"],
+							inputLimits: {
+								maxRequestBytes: 20_000_000,
+								images: { maxPerMessage: 4, maxPerRequest: 8 },
+							},
+							cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+							promptCache: { short: 300, long: 3600 },
+							contextWindow: 128000,
+							maxTokens: 16384,
+							samplingParams: { temperature: 0.6 },
+							samplingParamsByThinkingLevel: { high: { temperature: 0.2 } },
+							compat: { thinkingFormat: "deepseek" },
+						},
+					],
+				},
+			},
+		};
+		expect(Value.Check(WizardOutputSchema, config)).toBe(true);
+	});
 });
