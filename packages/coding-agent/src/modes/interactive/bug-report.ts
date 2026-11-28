@@ -42,12 +42,17 @@ interface BugReportOptions {
 
 type Overlay = Container & { dispose?: () => void };
 
-const DISCLAIMER = t(
-	"This report goes to the Pi developers (Earendil) and is not shared publicly. It includes your pi version, operating system, the current model and provider configuration (without API keys), loaded extensions, settings, and provider error diagnostics from this session.",
-);
-const TRANSCRIPT_NOTE = t(
-	"The transcript contains your messages, model output, tool calls and their results, including file contents and command output read during this session.",
-);
+// Built lazily: t() must not run at module load, before initLocale() sets the locale.
+function disclaimer(): string {
+	return t(
+		"This report goes to the Pi developers (Earendil) and is not shared publicly. It includes your pi version, operating system, the current model and provider configuration (without API keys), loaded extensions, settings, and provider error diagnostics from this session.",
+	);
+}
+function transcriptNote(): string {
+	return t(
+		"The transcript contains your messages, model output, tool calls and their results, including file contents and command output read during this session.",
+	);
+}
 
 /** Run the `/bug` flow: consent, optional summary, then upload or export. */
 export async function reportBug(context: BugReportContext, initialHint?: string): Promise<void> {
@@ -111,13 +116,13 @@ async function promptForOptions(
 	context: BugReportContext,
 	initialHint: string | undefined,
 ): Promise<BugReportOptions | undefined> {
-	const hint = await input(context, t("Report a bug"), `${DISCLAIMER}\n\nWhat went wrong? (optional)`, initialHint);
+	const hint = await input(context, t("Report a bug"), t`${disclaimer()}\n\nWhat went wrong? (optional)`, initialHint);
 	if (hint === null) return undefined;
 	const transcript = await choose(
 		context,
 		t("Include the session transcript?"),
 		[t("Yes, include the transcript"), "No"],
-		TRANSCRIPT_NOTE,
+		transcriptNote(),
 	);
 	if (!transcript) return undefined;
 	const includeSession = transcript !== "No";

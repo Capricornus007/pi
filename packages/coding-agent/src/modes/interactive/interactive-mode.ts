@@ -125,7 +125,7 @@ import {
 	type UsageEntry,
 } from "../../core/session-manager.ts";
 import type { FullscreenExitOutput, TuiMode } from "../../core/settings-manager.ts";
-import { BUILTIN_SLASH_COMMANDS } from "../../core/slash-commands.ts";
+import { builtinSlashCommands } from "../../core/slash-commands.ts";
 import { getSourcePackageKey, type SourceInfo } from "../../core/source-info.ts";
 import { withBuiltInRenderers } from "../../core/tools/renderers/index.ts";
 import type { TruncationResult } from "../../core/tools/truncate.ts";
@@ -838,7 +838,7 @@ export class InteractiveMode {
 	}
 
 	private getBuiltInCommandConflictDiagnostics(extensionRunner: ExtensionRunner): ResourceDiagnostic[] {
-		const builtinNames = new Set(BUILTIN_SLASH_COMMANDS.map((command) => command.name));
+		const builtinNames = new Set(builtinSlashCommands().map((command) => command.name));
 		return extensionRunner
 			.getRegisteredCommands()
 			.filter((command) => builtinNames.has(command.name))
@@ -854,7 +854,7 @@ export class InteractiveMode {
 
 	private createBaseAutocompleteProvider(): AutocompleteProvider {
 		// Define commands for autocomplete
-		const slashCommands: SlashCommand[] = BUILTIN_SLASH_COMMANDS.map((command) => ({
+		const slashCommands: SlashCommand[] = builtinSlashCommands().map((command) => ({
 			name: command.name,
 			description: command.description,
 			...(command.argumentHint && { argumentHint: command.argumentHint }),
@@ -1170,8 +1170,8 @@ export class InteractiveMode {
 			const expandedInstructions = () =>
 				[
 					hint("app.interrupt", t("to interrupt")),
-					hint("app.clear", "to clear"),
-					rawKeyHint(`${keyText("app.clear")} twice`, "to exit"),
+					hint("app.clear", t("to clear")),
+					rawKeyHint(`${keyText("app.clear")} twice`, t("to exit")),
 					hint("app.exit", t("to exit (empty)")),
 					hint("app.suspend", t("to suspend")),
 					keyHint("tui.editor.deleteToLineEnd", t("to delete to end")),
@@ -1183,30 +1183,32 @@ export class InteractiveMode {
 					hint("app.model.select", t("to select model")),
 					hint("app.tools.expand", t("to expand tools")),
 					hint("app.thinking.toggle", t("to expand thinking")),
-					hint("app.editor.external", "for external editor"),
-					rawKeyHint("/", "for commands"),
+					hint("app.editor.external", t("for external editor")),
+					rawKeyHint("/", t("for commands")),
 					rawKeyHint("!", t("to run bash")),
 					rawKeyHint("!!", t("to run bash (no context)")),
 					hint("app.message.followUp", t("to queue follow-up")),
 					hint("app.message.dequeue", t("to edit all queued messages")),
 					hint("app.clipboard.pasteImage", t("to paste files on macOS, images, or text")),
-					rawKeyHint("drop files", "to attach"),
+					rawKeyHint("drop files", t("to attach")),
 				].join("\n");
 			const compactInstructions = () =>
 				[
-					hint("app.interrupt", "interrupt"),
+					hint("app.interrupt", t("interrupt")),
 					rawKeyHint(`${keyText("app.clear")}/${keyText("app.exit")}`, t("clear/exit")),
-					rawKeyHint("/", "commands"),
-					rawKeyHint("!", "bash"),
-					hint("app.tools.expand", "more"),
+					rawKeyHint("/", t("commands")),
+					rawKeyHint("!", t("bash")),
+					hint("app.tools.expand", t("more")),
 				].join(theme.fg("muted", " · "));
 			const compactOnboarding = () =>
 				theme.fg(
 					"dim",
-					t`Press ${keyText("app.tools.expand")} to show full startup help${showDetails ? " and loaded resources" : ""}.`,
+					showDetails
+						? t`Press ${keyText("app.tools.expand")} to show full startup help and loaded resources.`
+						: t`Press ${keyText("app.tools.expand")} to show full startup help.`,
 				);
 			const onboarding = () =>
-				theme.fg("dim", `Pi can explain its own features and look up its docs. Ask it how to use or extend Pi.`);
+				theme.fg("dim", t("Pi can explain its own features and look up its docs. Ask it how to use or extend Pi."));
 			const header = new BuiltInHeader(
 				() => `${withLogo(compactInstructions())}\n${compactOnboarding()}\n\n${onboarding()}`,
 				() => `${withLogo(expandedInstructions())}\n\n${onboarding()}`,

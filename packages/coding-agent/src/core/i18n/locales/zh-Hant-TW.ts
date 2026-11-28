@@ -577,6 +577,8 @@ const dict: Record<string, string> = {
 	"Preferred transport for providers that support multiple transports":
 		"對於支援多種傳輸方式的服務提供者，偏好使用的傳輸方式",
 	"Press ${} to show full startup help${}.": "按 ${} 顯示完整啟動說明${}。",
+	"Press ${} to show full startup help.": "按 ${} 顯示完整啟動說明。",
+	"Press ${} to show full startup help and loaded resources.": "按 ${} 顯示完整啟動說明與已載入資源。",
 	"Press Tab in the TUI to switch between global and project-local modes.":
 		"在 TUI 中按 Tab 可在全域與專案本機模式之間切換。",
 	"Prevent images from being sent to LLM providers": "避免圖片被傳送至 LLM 服務提供者",
