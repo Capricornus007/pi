@@ -147,7 +147,7 @@ class SessionSelectorHeader implements Component {
 		let hintLine1: string;
 		let hintLine2: string;
 		if (this.confirmingDeletePath !== null) {
-			const confirmHint = `Delete session? ${keyHint("tui.select.confirm", "confirm")} · ${keyHint("tui.select.cancel", "cancel")}`;
+			const confirmHint = `${t("Delete session? ")}${keyHint("tui.select.confirm", t("confirm"))} · ${keyHint("tui.select.cancel", t("cancel"))}`;
 			hintLine1 = theme.fg("error", truncateToWidth(confirmHint, width, "…"));
 			hintLine2 = "";
 		} else if (this.statusMessage) {
@@ -158,15 +158,15 @@ class SessionSelectorHeader implements Component {
 			const pathState = this.showPath ? "(on)" : "(off)";
 			const sep = theme.fg("muted", " · ");
 			const hint1 =
-				keyHint("tui.input.tab", "scope") + sep + theme.fg("muted", t('re:<pattern> regex · "phrase" exact'));
+				keyHint("tui.input.tab", t("scope")) + sep + theme.fg("muted", t('re:<pattern> regex · "phrase" exact'));
 			const hint2Parts = [
-				keyHint("app.session.toggleSort", "sort"),
-				keyHint("app.session.toggleNamedFilter", "named"),
-				keyHint("app.session.delete", "delete"),
+				keyHint("app.session.toggleSort", t("sort")),
+				keyHint("app.session.toggleNamedFilter", t("named")),
+				keyHint("app.session.delete", t("delete")),
 				keyHint("app.session.togglePath", `path ${pathState}`),
 			];
 			if (this.showRenameHint) {
-				hint2Parts.push(keyHint("app.session.rename", "rename"));
+				hint2Parts.push(keyHint("app.session.rename", t("rename")));
 			}
 			const hint2 = hint2Parts.join(sep);
 			hintLine1 = truncateToWidth(hint1, width, "…");
@@ -438,16 +438,16 @@ class SessionList implements Component, Focusable {
 			if (this.nameFilter === "named") {
 				const toggleKey = keyText("app.session.toggleNamedFilter");
 				if (this.showCwd) {
-					emptyMessage = `  No named sessions found. Press ${toggleKey} to show all.`;
+					emptyMessage = `  ${t`No named sessions found. Press ${toggleKey} to show all.`}`;
 				} else {
-					emptyMessage = `  No named sessions in current folder. Press ${toggleKey} to show all, or ${keyText("tui.input.tab")} to view all.`;
+					emptyMessage = `  ${t`No named sessions in current folder. Press ${toggleKey} to show all, or ${keyText("tui.input.tab")} to view all.`}`;
 				}
 			} else if (this.showCwd) {
 				// "All" scope - no sessions anywhere that match filter
-				emptyMessage = "  No sessions found";
+				emptyMessage = `  ${t("No sessions found")}`;
 			} else {
 				// "Current folder" scope - hint to try "all"
-				emptyMessage = `  No sessions in current folder. Press ${keyText("tui.input.tab")} to view all.`;
+				emptyMessage = `  ${t`No sessions in current folder. Press ${keyText("tui.input.tab")} to view all.`}`;
 			}
 			lines.push(theme.fg("muted", truncateToWidth(emptyMessage, width, "…")));
 			return lines;
@@ -689,7 +689,7 @@ async function deleteSessionFile(
 			parts.push(stderr.split("\n")[0] ?? stderr);
 		}
 		if (parts.length === 0) return null;
-		return `trash: ${parts.join(" · ").slice(0, 200)}`;
+		return t`trash: ${parts.join(" · ").slice(0, 200)} `;
 	};
 
 	// If trash reports success, or the file is gone afterwards, treat it as successful

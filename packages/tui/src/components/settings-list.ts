@@ -33,6 +33,8 @@ export interface SettingsListTheme {
 
 export interface SettingsListOptions {
 	enableSearch?: boolean;
+	/** Optional translator for the built-in hint labels (e.g. "to change", "to cancel", "Type to search"). */
+	translate?: (text: string) => string;
 }
 
 export class SettingsList implements Component {
@@ -47,6 +49,7 @@ export class SettingsList implements Component {
 	private onCancel: () => void;
 	private searchInput?: Input;
 	private searchEnabled: boolean;
+	private translate: (text: string) => string;
 
 	// Submenu state
 	private submenuComponent: Component | null = null;
@@ -68,6 +71,7 @@ export class SettingsList implements Component {
 		this.onChange = onChange;
 		this.onCancel = onCancel;
 		this.searchEnabled = options.enableSearch ?? false;
+		this.translate = options.translate ?? ((text) => text);
 		if (this.searchEnabled) {
 			this.searchInput = new Input();
 		}
@@ -323,11 +327,13 @@ export class SettingsList implements Component {
 	private addHintLine(lines: string[], width: number): void {
 		const kb = getKeybindings();
 		const confirm = [...kb.getKeys("tui.select.confirm"), "space"].join("/");
-		const keysHint = `${confirm} to change · ${kb.getKeys("tui.select.cancel").join("/")} to cancel`;
+		const keysHint = `${confirm} ${this.translate("to change")} · ${kb.getKeys("tui.select.cancel").join("/")} ${this.translate("to cancel")}`;
 		lines.push("");
 		lines.push(
 			truncateToWidth(
-				this.theme.hint(this.searchEnabled ? `  Type to search · ${keysHint}` : `  ${keysHint}`),
+				this.theme.hint(
+					this.searchEnabled ? `  ${this.translate("Type to search")} · ${keysHint}` : `  ${keysHint}`,
+				),
 				width,
 			),
 		);

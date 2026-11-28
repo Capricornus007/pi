@@ -388,7 +388,7 @@ class LlamaView implements LlamaUi, Focusable {
 					this.theme,
 					t("llama.cpp models"),
 					[new Text(this.theme.fg("dim", serverUrl), 1, 0), new Spacer(1), list],
-					`${keyHint("tui.select.confirm", "load/unload/download")} • ${keyHint("tui.select.cancel", "close")}`,
+					`${keyHint("tui.select.confirm", t("load/unload/download"))} • ${keyHint("tui.select.cancel", t("close"))}`,
 				),
 				list,
 			);
@@ -409,7 +409,7 @@ class LlamaView implements LlamaUi, Focusable {
 					this.theme,
 					title,
 					[new Spacer(1), list],
-					`${keyHint("tui.select.confirm", "select")} • ${keyHint("tui.select.cancel", "cancel")}`,
+					`${keyHint("tui.select.confirm", t("select"))} • ${keyHint("tui.select.cancel", t("cancel"))}`,
 				),
 				list,
 			);
@@ -442,7 +442,7 @@ class LlamaView implements LlamaUi, Focusable {
 					this.theme,
 					t("Download model"),
 					[new Spacer(1), component],
-					`${keyHint("tui.select.confirm", "select")} • ${keyHint("tui.select.cancel", "back")}`,
+					`${keyHint("tui.select.confirm", t("select"))} • ${keyHint("tui.select.cancel", t("back"))}`,
 				),
 				component,
 				component,
@@ -487,7 +487,7 @@ class LlamaView implements LlamaUi, Focusable {
 			);
 		}
 		if (state.detail) body.push(new Text(this.theme.fg("dim", state.detail), 1, 0));
-		this.content = frame(this.theme, state.title, body, keyHint("tui.select.cancel", "stop"));
+		this.content = frame(this.theme, state.title, body, keyHint("tui.select.cancel", t("stop")));
 		this.inputHandler = undefined;
 		this.tui.requestRender();
 	}

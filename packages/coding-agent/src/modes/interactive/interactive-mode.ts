@@ -846,8 +846,8 @@ export class InteractiveMode {
 				type: "warning" as const,
 				message:
 					command.invocationName === command.name
-						? `Extension command '/${command.name}' conflicts with built-in interactive command. Skipping in autocomplete.`
-						: `Extension command '/${command.name}' conflicts with built-in interactive command. Available as '/${command.invocationName}'.`,
+						? t`Extension command '/${command.name}' conflicts with built-in interactive command. Skipping in autocomplete.`
+						: t`Extension command '/${command.name}' conflicts with built-in interactive command. Available as '/${command.invocationName}'.`,
 				path: command.sourceInfo.path,
 			}));
 	}
@@ -988,7 +988,7 @@ export class InteractiveMode {
 			if (this.settingsManager.getCollapseChangelog()) {
 				const versionMatch = this.changelogMarkdown.match(/##\s+\[?(\d+\.\d+\.\d+)\]?/);
 				const latestVersion = versionMatch ? versionMatch[1] : this.version;
-				const condensedText = `Updated to v${latestVersion}. Use ${theme.bold("/changelog")} to view full changelog.`;
+				const condensedText = t`Updated to v${latestVersion}. Use /changelog to view full changelog.`;
 				this.chatContainer.addChild(new Text(condensedText, 1, 0));
 			} else {
 				this.chatContainer.addChild(new ThemedText(() => theme.bold(theme.fg("accent", "What's New")), 1, 0));
@@ -3789,9 +3789,7 @@ export class InteractiveMode {
 					if (this.streamingMessage.stopReason === "aborted") {
 						const retryAttempt = this.session.retryAttempt;
 						errorMessage =
-							retryAttempt > 0
-								? `Aborted after ${retryAttempt} retry attempt${retryAttempt > 1 ? "s" : ""}`
-								: t("Operation aborted");
+							retryAttempt > 0 ? t`Aborted after ${retryAttempt} retry attempt(s)` : t("Operation aborted");
 						this.streamingMessage.errorMessage = errorMessage;
 					}
 					this.streamingComponent.updateContent(this.streamingMessage, false);
@@ -4315,7 +4313,7 @@ export class InteractiveMode {
 								const retryAttempt = this.session.retryAttempt;
 								errorMessage =
 									retryAttempt > 0
-										? `Aborted after ${retryAttempt} retry attempt${retryAttempt > 1 ? "s" : ""}`
+										? t`Aborted after ${retryAttempt} retry attempt(s)`
 										: t("Operation aborted");
 							} else {
 								errorMessage = message.errorMessage || "Error";
@@ -4792,7 +4790,7 @@ export class InteractiveMode {
 		if (restored === 0) {
 			this.showStatus(t("No queued messages to restore"));
 		} else {
-			this.showStatus(`Restored ${restored} queued message${restored > 1 ? "s" : ""} to editor`);
+			this.showStatus(t`Restored ${restored} queued message(s) to editor`);
 		}
 	}
 
@@ -5085,11 +5083,7 @@ export class InteractiveMode {
 			this.session.clearQueue();
 			this.compactionQueuedMessages = queuedMessages;
 			this.updatePendingMessagesDisplay();
-			this.showError(
-				`Failed to send queued message${queuedMessages.length > 1 ? "s" : ""}: ${
-					error instanceof Error ? error.message : String(error)
-				}`,
-			);
+			this.showError(t`Failed to send queued message(s): ${error instanceof Error ? error.message : String(error)}`);
 		};
 
 		try {
@@ -7165,52 +7159,52 @@ export class InteractiveMode {
 		const pasteImage = this.getAppKeyDisplay("app.clipboard.pasteImage");
 
 		let hotkeys = `
-**Navigation**
-| Key | Action |
+**${t("Navigation")}**
+| ${t("Key")} | ${t("Action")} |
 |-----|--------|
-| \`${cursorUp}\` / \`${cursorDown}\` / \`${cursorLeft}\` / \`${cursorRight}\` | Move cursor / browse history |
-| \`${cursorWordLeft}\` / \`${cursorWordRight}\` | Move by word |
-| \`${cursorLineStart}\` | Start of line |
-| \`${cursorLineEnd}\` | End of line |
-| \`${jumpForward}\` | Jump forward to character |
-| \`${jumpBackward}\` | Jump backward to character |
-| \`${pageUp}\` / \`${pageDown}\` | Scroll by page |
+| \`${cursorUp}\` / \`${cursorDown}\` / \`${cursorLeft}\` / \`${cursorRight}\` | ${t("Move cursor / browse history")} |
+| \`${cursorWordLeft}\` / \`${cursorWordRight}\` | ${t("Move by word")} |
+| \`${cursorLineStart}\` | ${t("Start of line")} |
+| \`${cursorLineEnd}\` | ${t("End of line")} |
+| \`${jumpForward}\` | ${t("Jump forward to character")} |
+| \`${jumpBackward}\` | ${t("Jump backward to character")} |
+| \`${pageUp}\` / \`${pageDown}\` | ${t("Scroll by page")} |
 
-**Editing**
-| Key | Action |
+**${t("Editing")}**
+| ${t("Key")} | ${t("Action")} |
 |-----|--------|
-| \`${submit}\` | Send message |
-| \`${newLine}\` | New line${process.platform === "win32" ? t(" (Ctrl+Enter on Windows Terminal)") : ""} |
-| \`${deleteWordBackward}\` | Delete word backwards |
-| \`${deleteWordForward}\` | Delete word forwards |
-| \`${deleteToLineStart}\` | Delete to start of line |
-| \`${deleteToLineEnd}\` | Delete to end of line |
-| \`${yank}\` | Paste the most-recently-deleted text |
-| \`${yankPop}\` | Cycle through the deleted text after pasting |
-| \`${undo}\` | Undo |
+| \`${submit}\` | ${t("Send message")} |
+| \`${newLine}\` | ${t("New line")}${process.platform === "win32" ? t(" (Ctrl+Enter on Windows Terminal)") : ""} |
+| \`${deleteWordBackward}\` | ${t("Delete word backwards")} |
+| \`${deleteWordForward}\` | ${t("Delete word forwards")} |
+| \`${deleteToLineStart}\` | ${t("Delete to start of line")} |
+| \`${deleteToLineEnd}\` | ${t("Delete to end of line")} |
+| \`${yank}\` | ${t("Paste the most-recently-deleted text")} |
+| \`${yankPop}\` | ${t("Cycle through the deleted text after pasting")} |
+| \`${undo}\` | ${t("Undo")} |
 
-**Other**
-| Key | Action |
+**${t("Other")}**
+| ${t("Key")} | ${t("Action")} |
 |-----|--------|
-| \`${tab}\` | Path completion / accept autocomplete |
-| \`${cancelAutocomplete}\` | Cancel autocomplete |
-| \`${interrupt}\` | Abort streaming or running bash command |
-| \`${clear}\` | Clear editor (first) / exit (second) |
-| \`${exit}\` | Exit (when editor is empty) |
-| \`${suspend}\` | Suspend to background |
-| \`${cycleThinkingLevel}\` | Cycle thinking level |
-| \`${cycleModelForward}\` / \`${cycleModelBackward}\` | Cycle models |
-| \`${selectModel}\` | Open model selector |
-| \`${expandTools}\` | Toggle tool output expansion |
-| \`${toggleThinking}\` | Toggle thinking block visibility |
-| \`${externalEditor}\` | Edit message in external editor |
-| \`${copyMessage}\` | Copy selection or last assistant message |
-| \`${followUp}\` | Queue follow-up message |
-| \`${dequeue}\` | Restore queued messages |
-| \`${pasteImage}\` | Paste files on macOS, images, or text from clipboard |
-| \`/\` | Slash commands |
-| \`!\` | Run bash command |
-| \`!!\` | Run bash command (excluded from context) |
+| \`${tab}\` | ${t("Path completion / accept autocomplete")} |
+| \`${cancelAutocomplete}\` | ${t("Cancel autocomplete")} |
+| \`${interrupt}\` | ${t("Abort streaming or running bash command")} |
+| \`${clear}\` | ${t("Clear editor (first) / exit (second)")} |
+| \`${exit}\` | ${t("Exit (when editor is empty)")} |
+| \`${suspend}\` | ${t("Suspend to background")} |
+| \`${cycleThinkingLevel}\` | ${t("Cycle thinking level")} |
+| \`${cycleModelForward}\` / \`${cycleModelBackward}\` | ${t("Cycle models")} |
+| \`${selectModel}\` | ${t("Open model selector")} |
+| \`${expandTools}\` | ${t("Toggle tool output expansion")} |
+| \`${toggleThinking}\` | ${t("Toggle thinking block visibility")} |
+| \`${externalEditor}\` | ${t("Edit message in external editor")} |
+| \`${copyMessage}\` | ${t("Copy selection or last assistant message")} |
+| \`${followUp}\` | ${t("Queue follow-up message")} |
+| \`${dequeue}\` | ${t("Restore queued messages")} |
+| \`${pasteImage}\` | ${t("Paste files on macOS, images, or text from clipboard")} |
+| \`/\` | ${t("Slash commands")} |
+| \`!\` | ${t("Run bash command")} |
+| \`!!\` | ${t("Run bash command (excluded from context)")} |
 `;
 
 		// Add extension-registered shortcuts

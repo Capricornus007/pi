@@ -1172,7 +1172,7 @@ class SearchLine implements Component, Focusable {
 		const query = this.treeList.getSearchQuery();
 		const line = query
 			? `  ${theme.fg("muted", t("Type to search:"))} ${theme.fg("accent", query)}`
-			: `  ${theme.fg("muted", "Type to search:")} `;
+			: `  ${theme.fg("muted", t("Type to search:"))} `;
 		if (!this.focused) return [truncateToWidth(line, width)];
 
 		const content = truncateToWidth(line, Math.max(0, width - 1));
@@ -1187,7 +1187,7 @@ class TreeHelp implements Component {
 	invalidate(): void {}
 
 	render(width: number): string[] {
-		const items = TREE_HELP_ITEMS.map(({ keys, label, labelFirst }) => {
+		const items = treeHelpItems().map(({ keys, label, labelFirst }) => {
 			const text = formatHelpKeys(keys);
 			if (!text) return label;
 			return labelFirst ? `${label} ${text}` : `${text} ${label}`;
@@ -1222,26 +1222,33 @@ class TreeHelp implements Component {
 	}
 }
 
-const TREE_HELP_ITEMS: Array<{ keys: Keybinding[]; label: string; labelFirst?: boolean }> = [
-	{ keys: ["tui.select.up", "tui.select.down"], label: "move" },
-	{ keys: ["tui.editor.cursorLeft", "tui.editor.cursorRight"], label: "page" },
-	{ keys: ["app.tree.foldOrUp", "app.tree.unfoldOrDown"], label: t("branch") },
-	{ keys: ["app.message.copy"], label: "copy" },
-	{ keys: ["app.tree.editLabel"], label: "label" },
-	{ keys: ["app.tree.toggleLabelTimestamp"], label: t("label time") },
-	{
-		keys: [
-			"app.tree.filter.default",
-			"app.tree.filter.noTools",
-			"app.tree.filter.userOnly",
-			"app.tree.filter.labeledOnly",
-			"app.tree.filter.all",
-		],
-		label: "filters",
-		labelFirst: true,
-	},
-	{ keys: ["app.tree.filter.cycleForward", "app.tree.filter.cycleBackward"], label: "cycle", labelFirst: true },
-];
+// Built lazily so t() runs after initLocale(), not at module load.
+function treeHelpItems(): Array<{ keys: Keybinding[]; label: string; labelFirst?: boolean }> {
+	return [
+		{ keys: ["tui.select.up", "tui.select.down"], label: t("move") },
+		{ keys: ["tui.editor.cursorLeft", "tui.editor.cursorRight"], label: t("page") },
+		{ keys: ["app.tree.foldOrUp", "app.tree.unfoldOrDown"], label: t("branch") },
+		{ keys: ["app.message.copy"], label: t("copy") },
+		{ keys: ["app.tree.editLabel"], label: t("label") },
+		{ keys: ["app.tree.toggleLabelTimestamp"], label: t("label time") },
+		{
+			keys: [
+				"app.tree.filter.default",
+				"app.tree.filter.noTools",
+				"app.tree.filter.userOnly",
+				"app.tree.filter.labeledOnly",
+				"app.tree.filter.all",
+			],
+			label: t("filters"),
+			labelFirst: true,
+		},
+		{
+			keys: ["app.tree.filter.cycleForward", "app.tree.filter.cycleBackward"],
+			label: t("cycle"),
+			labelFirst: true,
+		},
+	];
+}
 
 function formatHelpKeys(keybindings: Keybinding[]): string {
 	const keys: string[] = [];
@@ -1310,7 +1317,7 @@ class LabelInput implements Component, Focusable {
 		lines.push(...this.input.render(availableWidth).map((line) => truncateToWidth(`${indent}${line}`, width)));
 		lines.push(
 			truncateToWidth(
-				`${indent}${keyHint("tui.select.confirm", "save")}  ${keyHint("tui.select.cancel", "cancel")}`,
+				`${indent}${keyHint("tui.select.confirm", t("save"))}  ${keyHint("tui.select.cancel", t("cancel"))}`,
 				width,
 			),
 		);

@@ -66,7 +66,11 @@ export class TrustSelectorComponent extends Container {
 			),
 		);
 		this.addChild(
-			new Text(theme.fg("muted", `Current session: ${options.projectTrusted ? "trusted" : "untrusted"}`), 1, 0),
+			new Text(
+				theme.fg("muted", `${t("Current session: ")}${options.projectTrusted ? t("trusted") : t("untrusted")}`),
+				1,
+				0,
+			),
 		);
 		this.addChild(new Spacer(1));
 
@@ -75,11 +79,11 @@ export class TrustSelectorComponent extends Container {
 		this.addChild(new Spacer(1));
 		this.addChild(
 			new Text(
-				rawKeyHint("↑↓", "navigate") +
+				rawKeyHint("↑↓", t("navigate")) +
 					"  " +
-					keyHint("tui.select.confirm", "save") +
+					keyHint("tui.select.confirm", t("save")) +
 					"  " +
-					keyHint("tui.select.cancel", "cancel"),
+					keyHint("tui.select.cancel", t("cancel")),
 				1,
 				0,
 			),

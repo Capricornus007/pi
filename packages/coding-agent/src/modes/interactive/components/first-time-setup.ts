@@ -79,7 +79,7 @@ export class FirstTimeSetupComponent extends Container {
 		this.addChild(new Spacer(1));
 		this.addChild(
 			new Text(
-				rawKeyHint("↑↓", "navigate") +
+				rawKeyHint("↑↓", t("navigate")) +
 					"  " +
 					keyHint("tui.select.confirm", t("finish")) +
 					"  " +

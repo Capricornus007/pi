@@ -17,6 +17,7 @@ import {
 	visibleWidth,
 } from "@earendil-works/pi-tui";
 import type { ExtensionCommandContext } from "../../core/extensions/types.ts";
+import { t } from "../../core/i18n/index.ts";
 import type { KeybindingsManager } from "../../core/keybindings.ts";
 import { AuthUrlComponent } from "../../modes/interactive/components/auth-url.ts";
 import { DynamicBorder } from "../../modes/interactive/components/dynamic-border.ts";
@@ -167,7 +168,7 @@ export class McpManagerView implements McpUi, Component, Focusable {
 			this.setContent(frame(this.theme, title, body));
 			return;
 		}
-		this.setContent(frame(this.theme, title, body, keyHint("tui.select.cancel", "cancel")), {
+		this.setContent(frame(this.theme, title, body, keyHint("tui.select.cancel", t("cancel"))), {
 			handleInput: (data) => {
 				if (this.keybindings.matches(data, "tui.select.cancel")) onCancel();
 			},
@@ -208,7 +209,7 @@ export class McpManagerView implements McpUi, Component, Focusable {
 					this.theme,
 					title,
 					body,
-					`${keyHint("tui.select.confirm", "submit")} • ${keyHint("tui.select.cancel", "cancel")}`,
+					`${keyHint("tui.select.confirm", t("submit"))} • ${keyHint("tui.select.cancel", t("cancel"))}`,
 				),
 				{
 					handleInput: (data) => {

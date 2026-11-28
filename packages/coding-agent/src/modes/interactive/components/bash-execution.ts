@@ -189,7 +189,7 @@ export class BashExecutionComponent extends Container {
 					);
 				} else {
 					statusParts.push(
-						`${theme.fg("muted", `... ${hiddenLineCount} more lines (`)}${keyHint("app.tools.expand", "to expand")}${theme.fg("muted", ")")}`,
+						`${theme.fg("muted", `... ${hiddenLineCount} more lines (`)}${keyHint("app.tools.expand", t("to expand"))}${theme.fg("muted", ")")}`,
 					);
 				}
 			}

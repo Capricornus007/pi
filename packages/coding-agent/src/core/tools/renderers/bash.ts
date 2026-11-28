@@ -11,6 +11,7 @@ import { keyHint } from "../../../modes/interactive/components/keybinding-hints.
 import { VisualLinePreview } from "../../../modes/interactive/components/visual-truncate.ts";
 import { theme } from "../../../modes/interactive/theme/theme.ts";
 import type { ToolDefinition, ToolRenderResultOptions } from "../../extensions/types.ts";
+import { t } from "../../i18n/index.ts";
 import type { BashToolDetails } from "../bash.ts";
 import { getTextOutput, invalidArgText, startToolTimer, str, toolTimerText } from "../render-utils.ts";
 import { DEFAULT_MAX_BYTES, formatSize } from "../truncate.ts";
@@ -66,7 +67,7 @@ function rebuildBashResultRenderComponent(
 					keep: "end",
 					formatHint: (hidden) =>
 						theme.fg("muted", `... (${hidden} earlier lines,`) +
-						` ${keyHint("app.tools.expand", "to expand")}${theme.fg("muted", ")")}`,
+						` ${keyHint("app.tools.expand", t("to expand"))}${theme.fg("muted", ")")}`,
 				}),
 			);
 		}

@@ -198,8 +198,8 @@ class ConfigSelectorHeader implements Component {
 		const sep = theme.fg("muted", " · ");
 		const switchHint = this.projectModeAvailable ? keyHint("tui.input.tab", t("switch mode")) + sep : "";
 		const actionHint =
-			this.writeScope === "project" ? rawKeyHint("space", t("cycle inherit/+/-")) : rawKeyHint("space", "toggle");
-		const hint = switchHint + actionHint + sep + keyHint("tui.select.cancel", "close");
+			this.writeScope === "project" ? rawKeyHint("space", t("cycle inherit/+/-")) : rawKeyHint("space", t("toggle"));
+		const hint = switchHint + actionHint + sep + keyHint("tui.select.cancel", t("close"));
 		const spacing = Math.max(1, width - visibleWidth(title) - visibleWidth(hint));
 		const scopeHint =
 			this.writeScope === "project"

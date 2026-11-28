@@ -20,7 +20,7 @@ export class AuthUrlComponent extends Container {
 		this.addChild(new Text(theme.fg("accent", hyperlink(url, url)), 1, 0));
 		this.hint = new Text("", 1, 0);
 		this.addChild(this.hint);
-		this.setHint(keyHint("app.message.copy", "to copy"));
+		this.setHint(keyHint("app.message.copy", t("to copy")));
 	}
 
 	private setHint(suffix: string): void {

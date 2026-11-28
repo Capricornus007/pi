@@ -259,7 +259,7 @@ export class ModelSelectorComponent extends Container implements Focusable {
 	}
 
 	private getScopeHintText(): string {
-		return keyHint("tui.input.tab", "scope") + theme.fg("muted", t(" (all/scoped)"));
+		return keyHint("tui.input.tab", t("scope")) + theme.fg("muted", t(" (all/scoped)"));
 	}
 
 	private isDefaultModel(model: Model<any>): boolean {

@@ -243,6 +243,7 @@ class ToggleSettingsSubmenu<K extends string> extends Container {
 			// Item ids are the toggle keys.
 			(id, newValue) => onChange(id as K, newValue === "true"),
 			onCancel,
+			{ translate: t },
 		);
 
 		this.addChild(this.settingsList);
@@ -477,6 +478,7 @@ class ThemeSubmenu extends Container {
 				}
 			},
 			() => this.cancel(),
+			{ translate: t },
 		);
 		content.addChild(settingsList);
 		this.setContent(content, settingsList);
@@ -1078,7 +1080,7 @@ export class SettingsSelectorComponent extends Container {
 				}
 			},
 			callbacks.onCancel,
-			{ enableSearch: true },
+			{ enableSearch: true, translate: t },
 		);
 
 		this.addChild(this.settingsList);

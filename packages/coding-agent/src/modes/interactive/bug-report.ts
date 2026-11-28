@@ -143,7 +143,7 @@ async function promptForOptions(
 		context,
 		t("Bug report"),
 		["Upload Report", "Export as Zip", "Cancel"],
-		`Description: ${description || "none"}\nTranscript: ${includeSession ? "included" : "not included"}\nSummary: ${includeSummary ? `written by ${context.session.model?.name ?? "the current model"}` : "none"}\n\nUpload sends the report to ${new URL(getRadiusGatewayUrl()).host}. Export writes a zip archive to the current directory instead.`,
+		t`Description: ${description || t("none")}\nTranscript: ${includeSession ? t("included") : t("not included")}\nSummary: ${includeSummary ? t`written by ${context.session.model?.name ?? t("the current model")}` : t("none")}\n\nUpload sends the report to ${new URL(getRadiusGatewayUrl()).host}. Export writes a zip archive to the current directory instead.`,
 	);
 	if (!delivery || delivery === "Cancel") return undefined;
 	return {
@@ -215,7 +215,7 @@ async function exportZip(context: BugReportContext, bundle: BugReportBundle): Pr
 		return;
 	}
 	recordInSession(context.session, bundle, { delivery: "zip", path: archivePath });
-	context.showStatus(`Bug report exported to: ${archivePath}\nReport ID: ${bundle.metadata.id}`);
+	context.showStatus(t`Bug report exported to: ${archivePath}\nReport ID: ${bundle.metadata.id}`);
 }
 
 function recordInSession(

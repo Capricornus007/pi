@@ -88,8 +88,8 @@ export class CompactionStatusIndicator extends StatusIndicator {
 		const cancelHint = t`(${keyText("app.interrupt")} to cancel)`;
 		const label =
 			reason === "manual"
-				? `Compacting context... ${cancelHint}`
-				: `${reason === "overflow" ? t("Context overflow detected, ") : ""}Auto-compacting... ${cancelHint}`;
+				? `${t("Compacting context... ")}${cancelHint}`
+				: `${reason === "overflow" ? t("Context overflow detected, ") : ""}${t("Auto-compacting... ")}${cancelHint}`;
 		super(
 			"compaction",
 			ui,
@@ -107,7 +107,7 @@ export class BranchSummaryStatusIndicator extends StatusIndicator {
 			ui,
 			(spinner) => theme.fg("accent", spinner),
 			(text) => theme.fg("muted", text),
-			`Summarizing branch... (${keyText("app.interrupt")} to cancel)`,
+			`${t("Summarizing branch... ")}(${keyText("app.interrupt")} ${t("to cancel")})`,
 		);
 	}
 }

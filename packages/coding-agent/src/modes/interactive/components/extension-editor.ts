@@ -94,11 +94,11 @@ export class ExtensionEditorComponent extends Container implements Focusable {
 
 		// Add hint
 		const hint =
-			keyHint("tui.input.submit", "submit") +
+			keyHint("tui.input.submit", t("submit")) +
 			"  " +
-			keyHint("tui.input.newLine", "newline") +
+			keyHint("tui.input.newLine", t("newline")) +
 			"  " +
-			keyHint("tui.select.cancel", "cancel") +
+			keyHint("tui.select.cancel", t("cancel")) +
 			`  ${keyHint("app.editor.external", t("external editor"))}`;
 		this.addChild(new Text(hint, 1, 0));
 
