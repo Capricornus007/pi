@@ -340,8 +340,8 @@ ${t("Press Tab in the TUI to switch between global and project-local modes.")}
 
 ${t("Options:")}
   -l, --local       ${t`Edit project overrides (${CONFIG_DIR_NAME}/settings.json)`}
-  -a, --approve     Trust project-local files for this command with -l
-  -na, --no-approve Ignore project-local files for this command with -l
+  -a, --approve     ${t("Trust project-local files for this command with -l")}
+  -na, --no-approve ${t("Ignore project-local files for this command with -l")}
 `);
 }
 
@@ -355,8 +355,8 @@ ${t("Install a package and add it to settings.")}
 
 ${t("Options:")}
   -l, --local       ${t`Install project-locally (${CONFIG_DIR_NAME}/settings.json)`}
-  -a, --approve     Trust project-local files for this command
-  -na, --no-approve Ignore project-local files for this command
+  -a, --approve     ${t("Trust project-local files for this command")}
+  -na, --no-approve ${t("Ignore project-local files for this command")}
 
 ${t("Examples:")}
   ${APP_NAME} install npm:@foo/bar
@@ -377,8 +377,8 @@ ${t`Alias: ${APP_NAME} uninstall <source> [-l]`}
 
 ${t("Options:")}
   -l, --local       ${t`Remove from project settings (${CONFIG_DIR_NAME}/settings.json)`}
-  -a, --approve     Trust project-local files for this command
-  -na, --no-approve Ignore project-local files for this command
+  -a, --approve     ${t("Trust project-local files for this command")}
+  -na, --no-approve ${t("Ignore project-local files for this command")}
 
 ${t("Examples:")}
   ${APP_NAME} remove npm:@foo/bar

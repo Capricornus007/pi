@@ -6680,7 +6680,7 @@ export class InteractiveMode {
 			} else if (errorMsg === t("Login cancelled")) {
 				onBack?.();
 			} else {
-				this.showError(`Failed to login to ${providerName}: ${errorMsg}`);
+				this.showError(t`Failed to log in to ${providerName}: ${errorMsg}`);
 			}
 		}
 	}
