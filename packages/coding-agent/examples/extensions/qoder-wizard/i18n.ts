@@ -103,6 +103,8 @@ const dict: Record<Locale, Dict> = {
 		"loop-guard 已启用": "loop-guard 已啟用",
 		"qoder-wizard: /setup-provider 配置服务商 · loop-guard 已启用":
 			"qoder-wizard: /setup-provider 設定服務提供者 · loop-guard 已啟用",
+		"Qoder-style BYOK provider wizard (with model discovery + loop guard)":
+			"Qoder 風格自備金鑰服務提供者精靈（含模型清單解析 + 迴圈守衛）",
 		"[loop-guard] 全局熔断：最近 ${} 次调用始终在 ${} 种动作间打转，已停止。":
 			"[loop-guard] 全域熔斷：最近 ${} 次呼叫始終在 ${} 種動作間打轉，已停止。",
 		"[loop-guard] ${} 相同调用已重复 ${} 次（相同结果 ${} 次），已阻止。请换一种做法。":
@@ -181,6 +183,8 @@ const dict: Record<Locale, Dict> = {
 		"loop-guard 已启用": "loop-guard enabled",
 		"qoder-wizard: /setup-provider 配置服务商 · loop-guard 已启用":
 			"qoder-wizard: /setup-provider configure provider · loop-guard enabled",
+		"Qoder-style BYOK provider wizard (with model discovery + loop guard)":
+			"Qoder-style BYOK provider wizard (with model discovery + loop guard)",
 		"[loop-guard] 全局熔断：最近 ${} 次调用始终在 ${} 种动作间打转，已停止。":
 			"[loop-guard] Global circuit breaker: last ${} calls kept cycling among ${} actions; stopped.",
 		"[loop-guard] ${} 相同调用已重复 ${} 次（相同结果 ${} 次），已阻止。请换一种做法。":

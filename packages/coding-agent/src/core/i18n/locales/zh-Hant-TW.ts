@@ -444,6 +444,21 @@ const dict: Record<string, string> = {
 	"Login to ${}": "登入 ${}",
 	"Logout failed: ${}": "登出失敗：${}",
 	"Manage MCP servers": "管理 MCP 伺服器",
+	"Manage llama.cpp router models": "管理 llama.cpp 路由器模型",
+	"Manage MCP servers: sign in, reconnect, enable or disable, and change exposure":
+		"管理 MCP 伺服器：登入、重新連線、啟用或停用，以及變更工具曝光",
+	"Restoring previously loaded models": "正在還原先前載入的模型",
+	"Loading model details": "正在載入模型詳細資料",
+	"Unload model?": "卸載模型？",
+	"Starting…": "啟動中…",
+	"Stop loading?": "停止載入？",
+	"Downloading model": "正在下載模型",
+	"Stop download?": "停止下載？",
+	"Unload all and load": "全部卸載並載入",
+	"Keep loaded and load": "保持載入並載入新模型",
+	"/llama is available in interactive mode": "/llama 僅在互動模式下可用",
+	"MCP servers are still connecting; their tools become available once connected.":
+		"MCP 伺服器仍在連線中；連線完成後其工具才會可用。",
 	"Managed ${} installations do not support --force; rerun the installer to repair this installation.":
 		"託管的 ${} 安裝不支援 --force；請重新執行安裝程式以修復此安裝。",
 	"Managed Pi smoke test returned version ${}; expected ${}.": "託管 Pi 的煙霧測試回傳版本 ${}；預期為 ${}。",

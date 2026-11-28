@@ -1168,7 +1168,7 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 			]);
 			clearTimeout(timer);
 			if (!finished) {
-				ctx.ui.notify("MCP servers are still connecting; their tools become available once connected.", "info");
+				ctx.ui.notify(t("MCP servers are still connecting; their tools become available once connected."), "info");
 			}
 		};
 
@@ -1257,7 +1257,7 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 		});
 
 		pi.registerCommand("mcp", {
-			description: "Manage MCP servers: sign in, reconnect, enable or disable, and change exposure",
+			description: t("Manage MCP servers: sign in, reconnect, enable or disable, and change exposure"),
 			getArgumentCompletions: (prefix) => {
 				const [action, server, ...rest] = prefix.trimStart().split(/\s+/);
 				if (rest.length > 0) return null;

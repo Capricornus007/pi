@@ -75,16 +75,16 @@ export default function llamaExtension(pi: ExtensionAPI): void {
 		let replace = false;
 		if (loaded.length > 0) {
 			const choice = await ui.select(`${loaded.length} model${loaded.length === 1 ? " is" : "s are"} loaded`, [
-				"Unload all and load",
-				"Keep loaded and load",
-				"Cancel",
+				t("Unload all and load"),
+				t("Keep loaded and load"),
+				t("Cancel"),
 			]);
 			if (!choice || choice === "Cancel") return;
 			replace = choice === "Unload all and load";
 		}
 
 		const restoreLoaded = async (): Promise<void> => {
-			ctx.ui.notify("Restoring previously loaded models");
+			ctx.ui.notify(t("Restoring previously loaded models"));
 			for (const model of loaded) await client.loadAndWait(model.id, () => {});
 			await syncCatalog(ctx, client);
 		};
@@ -94,10 +94,10 @@ export default function llamaExtension(pi: ExtensionAPI): void {
 
 		try {
 			const result = await runWithProgress(ui, {
-				title: "Loading model",
+				title: t("Loading model"),
 				model: target.id,
-				initialMessage: "Starting…",
-				cancelTitle: "Stop loading?",
+				initialMessage: t("Starting…"),
+				cancelTitle: t("Stop loading?"),
 				cancelMessage: target.id,
 				run: (signal, update) => client.loadAndWait(target.id, update, signal),
 				cancel: () => client.unload(target.id),
@@ -129,7 +129,7 @@ export default function llamaExtension(pi: ExtensionAPI): void {
 		client: LlamaClient,
 		model: LlamaModelInfo,
 	): Promise<void> => {
-		if (!(await ui.confirm("Unload model?", model.id))) return;
+		if (!(await ui.confirm(t("Unload model?"), model.id))) return;
 		await client.unloadAndWait(model.id);
 		await syncCatalog(ctx, client);
 		ctx.ui.notify(`Unloaded ${model.id}`);
@@ -140,7 +140,7 @@ export default function llamaExtension(pi: ExtensionAPI): void {
 		const selected = await ui.searchModels((query, signal) => huggingFace.search(query, signal));
 		if (!selected) return;
 		const parsed = parseHuggingFaceModel(selected);
-		ui.showStatus("Loading model details", parsed.repository);
+		ui.showStatus(t("Loading model details"), parsed.repository);
 		const details = await huggingFace.details(parsed.repository);
 		if (details.gated) {
 			const approval = details.gated === "manual" ? "Manual approval is required" : "Accept the access terms";
@@ -168,10 +168,10 @@ export default function llamaExtension(pi: ExtensionAPI): void {
 		}
 		const model = quantization ? `${details.id}:${quantization}` : details.id;
 		const result = await runWithProgress(ui, {
-			title: "Downloading model",
+			title: t("Downloading model"),
 			model,
-			initialMessage: "Starting…",
-			cancelTitle: "Stop download?",
+			initialMessage: t("Starting…"),
+			cancelTitle: t("Stop download?"),
 			cancelMessage: model,
 			run: (signal, update) => client.downloadAndWait(model, update, signal),
 			cancel: () => client.unload(model),
@@ -182,10 +182,10 @@ export default function llamaExtension(pi: ExtensionAPI): void {
 	};
 
 	pi.registerCommand("llama", {
-		description: "Manage llama.cpp router models",
+		description: t("Manage llama.cpp router models"),
 		handler: async (_args, ctx) => {
 			if (ctx.mode !== "tui") {
-				ctx.ui.notify("/llama is available in interactive mode", "warning");
+				ctx.ui.notify(t("/llama is available in interactive mode"), "warning");
 				return;
 			}
 			const client = await configuredClient(ctx);

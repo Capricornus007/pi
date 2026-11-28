@@ -730,7 +730,7 @@ export function installLoopGuard(pi: ExtensionAPI): void {
 
 export default function (pi: ExtensionAPI): void {
 	pi.registerCommand("setup-provider", {
-		description: "Qoder-style BYOK provider wizard (with model discovery + loop guard)",
+		description: tr("Qoder-style BYOK provider wizard (with model discovery + loop guard)"),
 		handler: async (args, ctx) => {
 			void args;
 			await runWizard(pi, ctx);
