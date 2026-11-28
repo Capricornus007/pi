@@ -1,4 +1,5 @@
 import { Container, getKeybindings, Spacer, Text } from "@earendil-works/pi-tui";
+import { t } from "../../../core/i18n/index.ts";
 import {
 	getProjectTrustOptions,
 	type ProjectTrustOption,
@@ -51,14 +52,14 @@ export class TrustSelectorComponent extends Container {
 
 		this.addChild(new DynamicBorder());
 		this.addChild(new Spacer(1));
-		this.addChild(new Text(theme.fg("accent", theme.bold("Project trust")), 1, 0));
+		this.addChild(new Text(theme.fg("accent", theme.bold(t("Project trust"))), 1, 0));
 		this.addChild(new Text(theme.fg("muted", options.cwd), 1, 0));
 		this.addChild(new Spacer(1));
 		this.addChild(
 			new Text(
 				theme.fg(
 					"muted",
-					`Saved decision: ${formatDecision(this.trustOptions[0]?.savedPath, options.savedDecision)}`,
+					t`Saved decision: ${formatDecision(this.trustOptions[0]?.savedPath, options.savedDecision)}`,
 				),
 				1,
 				0,

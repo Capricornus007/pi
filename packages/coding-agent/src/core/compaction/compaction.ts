@@ -1,3 +1,4 @@
+import { t } from "../i18n/index.ts";
 /**
  * Context compaction for long sessions.
  *
@@ -586,7 +587,7 @@ ${UPDATE_SUMMARIZATION_INSTRUCTIONS}`;
  */
 export function getSummarizationFailure(response: AssistantMessage, label: string): string | undefined {
 	if (response.stopReason === "error") {
-		return `${label} failed: ${response.errorMessage || "Unknown error"}`;
+		return `${label} failed: ${response.errorMessage || t("Unknown error")}`;
 	}
 	if (response.stopReason === "length") {
 		return `${label} failed: generation hit the token cap and the summary is incomplete`;

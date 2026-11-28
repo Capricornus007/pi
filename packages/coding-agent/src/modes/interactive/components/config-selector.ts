@@ -1,3 +1,4 @@
+import { t } from "../../../core/i18n/index.ts";
 /**
  * TUI component for managing package resources (enable/disable)
  */
@@ -32,7 +33,7 @@ export type ScopedResolvedPaths = Record<ConfigWriteScope, ResolvedPaths>;
 const RESOURCE_TYPES = ["extensions", "skills", "prompts", "themes"] as const satisfies readonly ResourceType[];
 
 const RESOURCE_TYPE_LABELS: Record<ResourceType, string> = {
-	extensions: "Extensions",
+	extensions: t("Extensions"),
 	skills: "Skills",
 	prompts: "Prompts",
 	themes: "Themes",
@@ -73,18 +74,18 @@ function getGroupLabel(metadata: PathMetadata, agentDir: string): string {
 		return `${metadata.source} (${metadata.scope})`;
 	}
 	if (metadata.source === "builtin") {
-		return metadata.scope === "user" ? "Built-in" : "Built-in (project override)";
+		return metadata.scope === "user" ? "Built-in" : t("Built-in (project override)");
 	}
 	// Top-level resources
 	if (metadata.source === "auto") {
 		if (metadata.baseDir) {
 			return metadata.scope === "user"
-				? `User (${formatBaseDir(metadata.baseDir)})`
-				: `Project (${formatBaseDir(metadata.baseDir)})`;
+				? t`User (${formatBaseDir(metadata.baseDir)})`
+				: t`Project (${formatBaseDir(metadata.baseDir)})`;
 		}
-		return metadata.scope === "user" ? `User (${formatBaseDir(agentDir)})` : `Project (${CONFIG_DIR_NAME}/)`;
+		return metadata.scope === "user" ? t`User (${formatBaseDir(agentDir)})` : t`Project (${CONFIG_DIR_NAME}/)`;
 	}
-	return metadata.scope === "user" ? "User settings" : "Project settings";
+	return metadata.scope === "user" ? t("User settings") : t("Project settings");
 }
 
 function buildGroups(resolved: ResolvedPaths, agentDir: string): ResourceGroup[] {
@@ -193,16 +194,16 @@ class ConfigSelectorHeader implements Component {
 	invalidate(): void {}
 
 	render(width: number): string[] {
-		const title = theme.bold(this.writeScope === "project" ? "Project Local Resources" : "Global Resources");
+		const title = theme.bold(this.writeScope === "project" ? t("Project Local Resources") : t("Global Resources"));
 		const sep = theme.fg("muted", " · ");
-		const switchHint = this.projectModeAvailable ? keyHint("tui.input.tab", "switch mode") + sep : "";
+		const switchHint = this.projectModeAvailable ? keyHint("tui.input.tab", t("switch mode")) + sep : "";
 		const actionHint =
-			this.writeScope === "project" ? rawKeyHint("space", "cycle inherit/+/-") : rawKeyHint("space", "toggle");
+			this.writeScope === "project" ? rawKeyHint("space", t("cycle inherit/+/-")) : rawKeyHint("space", "toggle");
 		const hint = switchHint + actionHint + sep + keyHint("tui.select.cancel", "close");
 		const spacing = Math.max(1, width - visibleWidth(title) - visibleWidth(hint));
 		const scopeHint =
 			this.writeScope === "project"
-				? theme.fg("muted", `${CONFIG_DIR_NAME}/settings.json · inherited global resources are dimmed`)
+				? theme.fg("muted", t`${CONFIG_DIR_NAME}/settings.json · inherited global resources are dimmed`)
 				: theme.fg("muted", `~/${CONFIG_DIR_NAME}/agent/settings.json`);
 
 		return [
@@ -390,7 +391,7 @@ class ResourceList implements Component, Focusable {
 		lines.push("");
 
 		if (this.filteredItems.length === 0) {
-			lines.push(theme.fg("muted", "  No resources found"));
+			lines.push(theme.fg("muted", t("  No resources found")));
 			return lines;
 		}
 
@@ -644,9 +645,9 @@ class ResourceList implements Component, Focusable {
 	private getItemSuffix(item: ResourceItem): string {
 		if (this.writeScope !== "project") return "";
 		const state = this.getProjectOverrideState(item);
-		if (state === "load") return theme.fg("muted", "  project load");
-		if (state === "unload") return theme.fg("muted", "  project unload");
-		return this.isInheritedGlobalItem(item) ? theme.fg("dim", "  inherited global") : "";
+		if (state === "load") return theme.fg("muted", t("  project load"));
+		if (state === "unload") return theme.fg("muted", t("  project unload"));
+		return this.isInheritedGlobalItem(item) ? theme.fg("dim", t("  inherited global")) : "";
 	}
 
 	private isDimmedItem(item: ResourceItem): boolean {

@@ -1,6 +1,7 @@
 import { APP_NAME, CONFIG_DIR_NAME } from "../config.ts";
 import { emitProjectTrustEvent } from "./extensions/runner.ts";
 import type { LoadExtensionsResult, ProjectTrustContext } from "./extensions/types.ts";
+import { t } from "./i18n/index.ts";
 import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
 import type { DefaultProjectTrust } from "./settings-manager.ts";
 import {
@@ -60,7 +61,7 @@ export async function resolveProjectTrusted(options: ResolveProjectTrustedOption
 			options.projectTrustContext,
 		);
 		for (const error of errors) {
-			options.onExtensionError?.(`Extension "${error.extensionPath}" project_trust error: ${error.error}`);
+			options.onExtensionError?.(t`Extension "${error.extensionPath}" project_trust error: ${error.error}`);
 		}
 		if (result) {
 			const trusted = result.trusted === "yes";

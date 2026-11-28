@@ -1,3 +1,4 @@
+import { t } from "../../core/i18n/index.ts";
 /**
  * MCP server configuration.
  *
@@ -87,7 +88,7 @@ function readConfigFile(path: string, scope: "global" | "project", state: McpCon
 	try {
 		parsed = JSON.parse(stripBom(readFileSync(path, "utf8")));
 	} catch (error) {
-		errors.push(`${path}: ${error instanceof Error ? error.message : String(error)}`);
+		errors.push(t`${path}: ${error instanceof Error ? error.message : String(error)}`);
 		return;
 	}
 	if (!isRecord(parsed) || (parsed.mcpServers !== undefined && !isRecord(parsed.mcpServers))) {

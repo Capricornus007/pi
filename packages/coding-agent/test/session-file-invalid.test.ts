@@ -30,6 +30,8 @@ async function runCli(args: string[], cwd: string, agentDir: string): Promise<{ 
 			cwd,
 			env: {
 				...process.env,
+				// Keep CLI errors in English so assertions stay locale-independent.
+				PI_LANG: "en",
 				[ENV_AGENT_DIR]: agentDir,
 				PI_OFFLINE: "1",
 			},

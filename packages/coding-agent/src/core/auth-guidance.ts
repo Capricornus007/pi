@@ -1,18 +1,19 @@
 import { join } from "node:path";
 import { getDocsPath } from "../config.ts";
+import { t } from "./i18n/index.ts";
 
 const UNKNOWN_PROVIDER = "unknown";
 
 export function getProviderLoginHelp(): string {
 	return [
-		"Use /login to log into a provider via OAuth or API key. See:",
+		t("Use /login to log into a provider via OAuth or API key. See:"),
 		`  ${join(getDocsPath(), "providers.md")}`,
 		`  ${join(getDocsPath(), "models.md")}`,
 	].join("\n");
 }
 
 export function formatNoModelsAvailableMessage(): string {
-	return `No models available. ${getProviderLoginHelp()}`;
+	return t`No models available. ${getProviderLoginHelp()}`;
 }
 
 export function formatNoModelSelectedMessage(): string {

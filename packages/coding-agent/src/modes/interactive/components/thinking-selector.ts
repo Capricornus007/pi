@@ -11,6 +11,7 @@ import {
 	Spacer,
 	Text,
 } from "@earendil-works/pi-tui";
+import { t } from "../../../core/i18n/index.ts";
 import { getSelectListTheme, theme } from "../theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";
 import { keyDisplayText } from "./keybinding-hints.ts";
@@ -21,13 +22,13 @@ const THINKING_SELECT_LIST_LAYOUT: SelectListLayoutOptions = {
 };
 
 const LEVEL_DESCRIPTIONS: Record<ThinkingLevel, string> = {
-	off: "No reasoning",
-	minimal: "Very brief reasoning (~1k tokens)",
-	low: "Light reasoning (~2k tokens)",
-	medium: "Moderate reasoning (~8k tokens)",
-	high: "Deep reasoning (~16k tokens)",
-	xhigh: "Extra-high reasoning (~32k tokens)",
-	max: "Maximum reasoning",
+	off: t("No reasoning"),
+	minimal: t("Very brief reasoning (~1k tokens)"),
+	low: t("Light reasoning (~2k tokens)"),
+	medium: t("Moderate reasoning (~8k tokens)"),
+	high: t("Deep reasoning (~16k tokens)"),
+	xhigh: t("Extra-high reasoning (~32k tokens)"),
+	max: t("Maximum reasoning"),
 };
 
 /**
@@ -75,9 +76,9 @@ export class ThinkingSelectorComponent extends Container implements Focusable {
 		// Add top border
 		this.addChild(new DynamicBorder());
 		this.addChild(new Spacer(1));
-		this.addChild(new Text("Thinking Level", 0, 0));
+		this.addChild(new Text(t("Thinking Level"), 0, 0));
 		this.addChild(new Spacer(1));
-		this.addChild(new Text(`${keyDisplayText("app.thinking.cycle")} cycles thinking levels in-session`, 0, 0));
+		this.addChild(new Text(t`${keyDisplayText("app.thinking.cycle")} cycles thinking levels in-session`, 0, 0));
 		this.addChild(new Spacer(1));
 
 		this.searchInput = new Input();

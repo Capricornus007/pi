@@ -28,6 +28,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { getApiProvider } from "@earendil-works/pi-ai/compat";
 import { classifierErrorResult, imageErrorResult } from "@earendil-works/pi-ai/utils/model-operations";
+import { t } from "./i18n/index.ts";
 import type { ModelConfig, ModelsJsonModel, ModelsJsonModelOverride, ModelsJsonProvider } from "./model-config.ts";
 import {
 	clearConfigValueCache,
@@ -367,7 +368,8 @@ function adaptOAuth(config: ExtensionOAuthConfig): OAuthAuth {
 				onDeviceCode: (info) => callbacks.notify({ type: "device_code", ...info }),
 				onPrompt: (prompt) => callbacks.prompt({ type: "text", ...prompt }),
 				onProgress: (message) => callbacks.notify({ type: "progress", message }),
-				onManualCodeInput: () => callbacks.prompt({ type: "manual_code", message: "Paste the authorization code" }),
+				onManualCodeInput: () =>
+					callbacks.prompt({ type: "manual_code", message: t("Paste the authorization code") }),
 				onSelect: (prompt) => callbacks.prompt({ type: "select", ...prompt }),
 				signal: callbacks.signal,
 			});
@@ -435,12 +437,12 @@ function composeApiKeyAuth(
 	const rawHeaders = configuredHeaders(config, extension);
 	const authHeader = extension?.authHeader ?? config?.authHeader ?? false;
 	return {
-		name: inherited?.name ?? "API key",
+		name: inherited?.name ?? t("API key"),
 		login:
 			inherited?.login ??
 			(async (interaction: AuthInteraction) => ({
 				type: "api_key",
-				key: await interaction.prompt({ type: "secret", message: "Enter API key" }),
+				key: await interaction.prompt({ type: "secret", message: t("Enter API key") }),
 			})),
 		check: async (input) => {
 			if (input.credential) {

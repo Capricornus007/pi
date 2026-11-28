@@ -11,6 +11,7 @@ import {
 	TruncatedText,
 	type TUI,
 } from "@earendil-works/pi-tui";
+import { t } from "../../../core/i18n/index.ts";
 import { copyToClipboard } from "../../../utils/clipboard.ts";
 import { openBrowser } from "../../../utils/open-browser.ts";
 import { displayUrl, webUrl } from "../../../utils/web-url.ts";
@@ -63,7 +64,7 @@ export class LoginDialogComponent extends Container implements Focusable {
 		this.onComplete = onComplete;
 
 		const providerName = providerNameOverride || providerId;
-		const title = titleOverride ?? `Login to ${providerName}`;
+		const title = titleOverride ?? t`Login to ${providerName}`;
 
 		// Top border
 		this.addChild(new DynamicBorder());
@@ -116,11 +117,11 @@ export class LoginDialogComponent extends Container implements Focusable {
 		this.clearDeviceCodeAction();
 		this.abortController.abort();
 		if (this.inputRejecter) {
-			this.inputRejecter(new Error("Login cancelled"));
+			this.inputRejecter(new Error(t("Login cancelled")));
 			this.inputResolver = undefined;
 			this.inputRejecter = undefined;
 		}
-		this.onComplete(false, "Login cancelled");
+		this.onComplete(false, t("Login cancelled"));
 	}
 
 	/**
@@ -159,17 +160,17 @@ export class LoginDialogComponent extends Container implements Focusable {
 		const shownUrl = displayUrl(info.verificationUri);
 		this.contentContainer.addChild(new Text(theme.fg("accent", webLink(shownUrl, shownUrl)), 1, 0));
 
-		const clickHint = process.platform === "darwin" ? "Cmd+click to open" : "Ctrl+click to open";
+		const clickHint = process.platform === "darwin" ? t("Cmd+click to open") : t("Ctrl+click to open");
 		this.contentContainer.addChild(new Text(theme.fg("dim", webLink(clickHint, info.verificationUri)), 1, 0));
 		this.contentContainer.addChild(new Spacer(1));
-		this.contentContainer.addChild(new Text(theme.fg("warning", `Enter code: ${info.userCode}`), 1, 0));
+		this.contentContainer.addChild(new Text(theme.fg("warning", t`Enter code: ${info.userCode}`), 1, 0));
 
 		if (!this.signal.aborted && (info.openBrowserOnConfirm || info.copyCodeOnConfirm)) {
 			const actionLabel = info.openBrowserOnConfirm
 				? info.copyCodeOnConfirm
 					? "to open browser and copy code"
 					: "to open browser"
-				: "to copy code";
+				: t("to copy code");
 			// Reuse this single row for progress/result text, including in narrow terminals.
 			const hint = new Container();
 			hint.addChild(new TruncatedText(`(${keyHint("tui.select.confirm", actionLabel)})`, 1, 0));
@@ -187,12 +188,12 @@ export class LoginDialogComponent extends Container implements Focusable {
 	}
 
 	private activateDeviceCode(info: OAuthDeviceCodeInfo, hint: Container): void {
-		this.setDeviceCodeStatus(hint, info.copyCodeOnConfirm ? "Copying code..." : "Browser open requested");
+		this.setDeviceCodeStatus(hint, info.copyCodeOnConfirm ? t("Copying code...") : t("Browser open requested"));
 		if (info.copyCodeOnConfirm) {
 			// Do not delay polling or browser opening while clipboard tools are running.
 			void copyToClipboard(info.userCode)
-				.then(() => this.setDeviceCodeStatus(hint, "Code copied to clipboard"))
-				.catch(() => this.setDeviceCodeStatus(hint, "Copy code manually"));
+				.then(() => this.setDeviceCodeStatus(hint, t("Code copied to clipboard")))
+				.catch(() => this.setDeviceCodeStatus(hint, t("Copy code manually")));
 		}
 		if (info.openBrowserOnConfirm) {
 			try {
@@ -231,7 +232,7 @@ export class LoginDialogComponent extends Container implements Focusable {
 		this.contentContainer.addChild(new Spacer(1));
 		this.contentContainer.addChild(new Text(theme.fg("text", message), 1, 0));
 		if (placeholder) {
-			this.contentContainer.addChild(new Text(theme.fg("dim", `e.g., ${placeholder}`), 1, 0));
+			this.contentContainer.addChild(new Text(theme.fg("dim", t`e.g., ${placeholder}`), 1, 0));
 		}
 		this.contentContainer.addChild(this.input);
 		this.contentContainer.addChild(

@@ -1,3 +1,4 @@
+import { t } from "../../core/i18n/index.ts";
 /**
  * `pi mcp`: add, remove, and check MCP servers and sign in to them outside a session. Agents run it
  * through bash to configure servers, verify an `mcp.json` they wrote, and start an OAuth sign-in;
@@ -452,7 +453,7 @@ function add(
 	try {
 		replaced = addMcpServerConfig(path, name, validated);
 	} catch (addError) {
-		error(`Could not update ${path}: ${errorMessage(addError)}`);
+		error(t`Could not update ${path}: ${errorMessage(addError)}`);
 		return 1;
 	}
 	log(`${replaced ? "Replaced" : "Added"} ${scope} MCP server "${name}" in ${path}.`);
@@ -491,7 +492,7 @@ function remove(
 	try {
 		removed = removeMcpServerConfig(path, name);
 	} catch (removeError) {
-		error(`Could not update ${path}: ${errorMessage(removeError)}`);
+		error(t`Could not update ${path}: ${errorMessage(removeError)}`);
 		return 1;
 	}
 	if (removed) {

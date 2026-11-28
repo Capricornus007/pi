@@ -1,3 +1,4 @@
+import { t } from "../../core/i18n/index.ts";
 /**
  * Built-in MCP integration.
  *
@@ -643,7 +644,7 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 			for (const server of only ?? servers) {
 				const state = server.connection?.state;
 				if (state === "needs-auth" || state === "failed")
-					lines.push(`${server.entry.name}: ${describeState(server)}`);
+					lines.push(t`${server.entry.name}: ${describeState(server)}`);
 			}
 			if (lines.length === 0) return;
 			ctx.ui.notify(
@@ -663,7 +664,7 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 				try {
 					updateConfig(entry, patch);
 				} catch (error) {
-					return `Could not update ${entry.override ?? entry.source}: ${errorMessage(error)}`;
+					return t`Could not update ${entry.override ?? entry.source}: ${errorMessage(error)}`;
 				}
 			}
 			server.entry = { ...entry, config: { ...entry.config, ...patch } };

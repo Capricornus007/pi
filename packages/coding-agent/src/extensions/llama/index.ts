@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "../../core/extensions/types.ts";
+import { t } from "../../core/i18n/index.ts";
 import { formatBytes, LlamaClient, type LlamaModelInfo, normalizeLlamaServerUrl } from "./client.ts";
 import { findHuggingFaceToken, HuggingFaceClient } from "./huggingface.ts";
 import { createLlamaProvider, LLAMA_PROVIDER_ID } from "./provider.ts";
@@ -15,7 +16,7 @@ function isConnectionError(error: unknown): boolean {
 }
 
 function connectionErrorMessage(error: unknown): string {
-	if (isConnectionError(error)) return "Could not connect to the server.";
+	if (isConnectionError(error)) return t("Could not connect to the server.");
 	return error instanceof Error ? error.message : String(error);
 }
 
@@ -29,7 +30,7 @@ function parseHuggingFaceModel(value: string): { repository: string; quantizatio
 async function configuredClient(ctx: ExtensionCommandContext): Promise<LlamaClient | undefined> {
 	const result = await ctx.modelRegistry.getProviderAuth(LLAMA_PROVIDER_ID);
 	if (!result) {
-		ctx.ui.notify(`Configure llama.cpp with /login ${LLAMA_PROVIDER_ID}`, "warning");
+		ctx.ui.notify(t`Configure llama.cpp with /login ${LLAMA_PROVIDER_ID}`, "warning");
 		return undefined;
 	}
 	const configuredUrl = result.env?.LLAMA_BASE_URL;

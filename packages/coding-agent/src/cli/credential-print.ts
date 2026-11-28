@@ -1,4 +1,5 @@
 import type { Api, CredentialInfo, Model } from "@earendil-works/pi-ai";
+import { t } from "../core/i18n/index.ts";
 import { resolveCliModel, resolveModelReference } from "../core/model-resolver.ts";
 import type { ModelRuntime } from "../core/model-runtime.ts";
 import type { Args } from "./args.ts";
@@ -29,12 +30,14 @@ export async function resolveCredentialForPrint(
 	if (cliProvider) {
 		const provider = modelRuntime.getProvider(cliProvider);
 		if (!provider) {
-			throw new AuthCommandError(`Unknown provider "${cliProvider}". Use --list-models to see available providers.`);
+			throw new AuthCommandError(
+				t`Unknown provider "${cliProvider}". Use --list-models to see available providers.`,
+			);
 		}
 		if (cliModel) {
 			const resolved = resolveCliModel({ cliProvider: provider.id, cliModel, modelRuntime });
 			if (resolved.error || !resolved.model) {
-				throw new AuthCommandError(resolved.error ?? "Unable to resolve the requested provider/model");
+				throw new AuthCommandError(resolved.error ?? t("Unable to resolve the requested provider/model"));
 			}
 			providers.push({ id: provider.id, model: resolved.model });
 		} else {
@@ -52,7 +55,7 @@ export async function resolveCredentialForPrint(
 			if (resolved.status === "resolved") providers.push({ id: provider.id, model: resolved.model });
 		}
 		if (providers.length === 0) {
-			throw new AuthCommandError(`Model "${cliModel}" not found. Use --list-models to see available models.`);
+			throw new AuthCommandError(t`Model "${cliModel}" not found. Use --list-models to see available models.`);
 		}
 	}
 
@@ -77,14 +80,14 @@ export async function resolveCredentialForPrint(
 		const providerId = providers[0]?.id;
 		const type = providerId ? credentialTypes.get(providerId) : undefined;
 		if (cliProvider && kind === "api_key" && type === "oauth") {
-			throw new AuthCommandError(`Provider "${providerId}" is configured with OAuth, not an API key`);
+			throw new AuthCommandError(t`Provider "${providerId}" is configured with OAuth, not an API key`);
 		}
 		if (cliProvider && kind === "bearer_token" && type !== "oauth") {
-			throw new AuthCommandError(`Provider "${providerId}" is not configured with an OAuth bearer token`);
+			throw new AuthCommandError(t`Provider "${providerId}" is not configured with an OAuth bearer token`);
 		}
-		throw new AuthCommandError(`No usable ${kind === "api_key" ? "API key" : "OAuth bearer token"} is configured`);
+		throw new AuthCommandError(t`No usable ${kind === "api_key" ? "API key" : "OAuth bearer token"} is configured`);
 	}
 	throw new AuthCommandError(
-		`Multiple configured providers matched (${credentials.map(({ providerId }) => providerId).join(", ")}). Specify --provider.`,
+		t`Multiple configured providers matched (${credentials.map(({ providerId }) => providerId).join(", ")}). Specify --provider.`,
 	);
 }

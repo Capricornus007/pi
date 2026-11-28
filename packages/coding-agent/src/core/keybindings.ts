@@ -12,6 +12,7 @@ import { Compile } from "typebox/compile";
 import { getAgentDir } from "../config.ts";
 import { stripBom } from "../utils/text.ts";
 import { isWSL } from "../utils/wsl.ts";
+import { t } from "./i18n/index.ts";
 import { KeybindingValueSchema } from "./key-id-schema.ts";
 
 export function useWindowsKeybindings(
@@ -29,11 +30,11 @@ const APP_KEYBINDINGS = {
 	"app.exit": { defaultKeys: "ctrl+d", description: "Exit when editor is empty" },
 	"app.suspend": {
 		defaultKeys: process.platform === "win32" ? [] : "ctrl+z",
-		description: "Suspend to background",
+		description: t("Suspend to background"),
 	},
 	"app.thinking.cycle": {
 		defaultKeys: "shift+tab",
-		description: "Cycle thinking level",
+		description: t("Cycle thinking level"),
 	},
 	"app.thinking.save": {
 		defaultKeys: "ctrl+s",
@@ -47,7 +48,7 @@ const APP_KEYBINDINGS = {
 		defaultKeys: windowsKeybindings ? "alt+p" : "shift+ctrl+p",
 		description: "Cycle to previous model",
 	},
-	"app.model.select": { defaultKeys: "ctrl+l", description: "Open model selector" },
+	"app.model.select": { defaultKeys: "ctrl+l", description: t("Open model selector") },
 	"app.tools.expand": { defaultKeys: "ctrl+o", description: "Toggle tool output" },
 	"app.thinking.toggle": {
 		defaultKeys: "ctrl+t",
@@ -67,17 +68,17 @@ const APP_KEYBINDINGS = {
 	},
 	"app.message.followUp": {
 		defaultKeys: windowsKeybindings ? "ctrl+q" : "alt+enter",
-		description: "Queue follow-up message",
+		description: t("Queue follow-up message"),
 	},
 	"app.message.dequeue": {
 		defaultKeys: windowsKeybindings ? "alt+q" : "alt+up",
-		description: "Restore queued messages",
+		description: t("Restore queued messages"),
 	},
 	"app.clipboard.pasteImage": {
 		defaultKeys: windowsKeybindings ? ["alt+v", "ctrl+v"] : "ctrl+v",
 		description: "Paste files on macOS, images, or text from clipboard",
 	},
-	"app.session.new": { defaultKeys: [], description: "Start a new session" },
+	"app.session.new": { defaultKeys: [], description: t("Start a new session") },
 	"app.session.tree": { defaultKeys: [], description: "Open session tree" },
 	"app.session.fork": { defaultKeys: [], description: "Fork current session" },
 	"app.session.resume": { defaultKeys: [], description: "Resume a session" },

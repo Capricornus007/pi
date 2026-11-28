@@ -2,7 +2,7 @@
  * qoder-wizard — Qoder-style BYOK provider wizard for Pi, plus a loop guard.
  *
  * Features:
- *   1. /qoder-setup — interactive wizard replicating Qoder's BYOK flow:
+ *   1. /setup-provider — interactive wizard replicating Qoder's BYOK flow:
  *        provider -> custom URL -> model ID -> display name -> API style
  *        -> credential fields -> context window / thinking level
  *      With a [解析模型列表] step that fetches GET {baseUrl}/models and lets
@@ -21,6 +21,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { tr } from "./i18n.ts";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -236,13 +237,13 @@ async function checkModel(
 
 async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
 	if (!ctx.hasUI) {
-		ctx.ui.notify("qoder-setup requires an interactive terminal", "warning");
+		ctx.ui.notify("setup-provider requires an interactive terminal", "warning");
 		return;
 	}
 
 	// Step 1 — provider (Qoder step 1)
 	const providerChoice = await ctx.ui.select(
-		"1/8 选择服务商 / Custom URL",
+		tr("1/8 选择服务商 / Custom URL"),
 		PRESET_PROVIDERS.map((p) => p.label),
 	);
 	if (!providerChoice) return;
@@ -253,7 +254,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	let baseUrl = "";
 	if (provider.id === "custom") {
 		while (!URL_RE.test(baseUrl)) {
-			const value = await ctx.ui.input("3/8 输入 Base URL (http/https)", "https://api.example.com/v1");
+			const value = await ctx.ui.input(tr("3/8 输入 Base URL (http/https)"), "https://api.example.com/v1");
 			if (!value) return;
 			if (!URL_RE.test(value.trim())) {
 				ctx.ui.notify("URL must start with http:// or https://", "warning");
@@ -263,8 +264,10 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 		}
 	} else {
 		baseUrl =
-			(await ctx.ui.input("3/8 Base URL (内置服务商，可直接回车用默认)", `留空使用 ${provider.label} 默认端点`)) ??
-			"";
+			(await ctx.ui.input(
+				tr("3/8 Base URL (内置服务商，可直接回车用默认)"),
+				tr`留空使用 ${provider.label} 默认端点`,
+			)) ?? "";
 	}
 	baseUrl = baseUrl.replace(/\/+$/, "");
 
@@ -272,53 +275,55 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	let discovered: DiscoveredModel[] = [];
 	if (baseUrl) {
 		try {
-			ctx.ui.setWorkingMessage("解析模型列表…");
+			ctx.ui.setWorkingMessage(tr("解析模型列表…"));
 			discovered = await fetchModelCatalogue(baseUrl, ctx.signal);
 			ctx.ui.setWorkingMessage();
-			ctx.ui.notify(`解析到 ${discovered.length} 个模型`, "info");
+			ctx.ui.notify(tr`解析到 ${discovered.length} 个模型`, "info");
 		} catch (error) {
 			ctx.ui.setWorkingMessage();
-			ctx.ui.notify(`解析模型列表失败：${error instanceof Error ? error.message : String(error)}`, "warning");
+			ctx.ui.notify(tr`解析模型列表失败：${error instanceof Error ? error.message : String(error)}`, "warning");
 		}
 	}
 
 	// Step 4 — model id (Qoder step 2 / 4 + our manual refresh button)
 	let modelId = "";
 	if (discovered.length > 0) {
-		const choices = [...discovered.map((m) => m.id), "↻ 重新解析模型列表", "✎ 手动输入 model ID"];
-		const picked = await ctx.ui.select("2/8 选择模型", choices);
+		const choices = [...discovered.map((m) => m.id), tr("↻ 重新解析模型列表"), tr("✎ 手动输入 model ID")];
+		const picked = await ctx.ui.select(tr("2/8 选择模型"), choices);
 		if (!picked) return;
-		if (picked === "↻ 重新解析模型列表") {
+		if (picked === tr("↻ 重新解析模型列表")) {
 			try {
 				discovered = await fetchModelCatalogue(baseUrl, ctx.signal);
-				ctx.ui.notify(`重新解析到 ${discovered.length} 个模型`, "info");
+				ctx.ui.notify(tr`重新解析到 ${discovered.length} 个模型`, "info");
 			} catch (error) {
-				ctx.ui.notify(`解析失败：${error instanceof Error ? error.message : String(error)}`, "warning");
+				ctx.ui.notify(tr`解析失败：${error instanceof Error ? error.message : String(error)}`, "warning");
 			}
 			// re-enter model selection once with refreshed list
 			const again = await ctx.ui.select(
-				"2/8 选择模型 (已刷新)",
-				discovered.length ? [...discovered.map((m) => m.id), "✎ 手动输入 model ID"] : ["✎ 手动输入 model ID"],
+				tr("2/8 选择模型 (已刷新)"),
+				discovered.length
+					? [...discovered.map((m) => m.id), tr("✎ 手动输入 model ID")]
+					: [tr("✎ 手动输入 model ID")],
 			);
 			if (!again) return;
-			modelId = again === "✎ 手动输入 model ID" ? "" : again;
-		} else if (picked === "✎ 手动输入 model ID") {
+			modelId = again === tr("✎ 手动输入 model ID") ? "" : again;
+		} else if (picked === tr("✎ 手动输入 model ID")) {
 			modelId = "";
 		} else {
 			modelId = picked;
 		}
 	}
 	if (!modelId) {
-		modelId = (await ctx.ui.input("4/8 输入 model ID", "例如 gpt-4o"))?.trim() ?? "";
+		modelId = (await ctx.ui.input(tr("4/8 输入 model ID"), tr("例如 gpt-4o")))?.trim() ?? "";
 	}
 	if (!modelId) return;
 
 	// Step 5 — display name (Qoder step 5, optional)
-	const displayName = (await ctx.ui.input("5/8 显示名称 (可选，回车跳过)", modelId))?.trim() || modelId;
+	const displayName = (await ctx.ui.input(tr("5/8 显示名称 (可选，回车跳过)"), modelId))?.trim() || modelId;
 
 	// Step 6 — API style (Qoder step 6)
 	const styleChoice = await ctx.ui.select(
-		"6/8 API 格式",
+		tr("6/8 API 格式"),
 		API_STYLES.map((s) => s.label),
 	);
 	if (!styleChoice) return;
@@ -326,41 +331,41 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 
 	// Step 7 — credential (Qoder step 7)
 	const envName = `${provider.id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
-	const apiKeyChoice = await ctx.ui.select("7/8 API Key 来源", [
-		`环境变量 $${envName} (推荐)`,
-		"直接输入并写入 models.json",
+	const apiKeyChoice = await ctx.ui.select(tr("7/8 API Key 来源"), [
+		tr`环境变量 $${envName} (推荐)`,
+		tr("直接输入并写入 models.json"),
 	]);
 	if (!apiKeyChoice) return;
 	let apiKeyRef: string;
 	let literalKey = "";
-	if (apiKeyChoice.startsWith("环境变量")) {
+	if (apiKeyChoice.startsWith(tr("环境变量"))) {
 		apiKeyRef = `$${envName}`;
-		ctx.ui.notify(`请导出 ${envName}=... 后使用`, "info");
+		ctx.ui.notify(tr`请导出 ${envName}=... 后使用`, "info");
 	} else {
-		literalKey = (await ctx.ui.input("输入 API key", "sk-..."))?.trim() ?? "";
+		literalKey = (await ctx.ui.input(tr("输入 API key"), "sk-..."))?.trim() ?? "";
 		if (!literalKey) return;
 		apiKeyRef = literalKey;
 	}
 
 	// Step 8 — model options (Qoder step 8)
 	const contextLabel = await ctx.ui.select(
-		"8/8 上下文窗口",
+		tr("8/8 上下文窗口"),
 		CONTEXT_WINDOWS.map((c) => c.label),
 	);
 	if (!contextLabel) return;
 	const contextWindow = CONTEXT_WINDOWS.find((c) => c.label === contextLabel)?.tokens ?? 128_000;
 
-	const thinkingChoice = await ctx.ui.select("8/8 推理思考强度 (默认)", [...THINKING_LEVELS]);
+	const thinkingChoice = await ctx.ui.select(tr("8/8 推理思考强度 (默认)"), [...THINKING_LEVELS]);
 	if (!thinkingChoice) return;
 	const thinking = thinkingChoice as ThinkingLevel;
 
-	const maxTokensInput = await ctx.ui.input("8/8 最大输出 tokens (回车=16384)", "16384");
+	const maxTokensInput = await ctx.ui.input(tr("8/8 最大输出 tokens (回车=16384)"), "16384");
 	const maxTokens = Number.parseInt(maxTokensInput ?? "16384", 10) || 16384;
 
 	// ---- Advanced options (Pi supports far more than Qoder's 9 steps) ----
 	const advanced = await ctx.ui.confirm(
-		"高级配置（thinkingFormat / 请求头 / 价格 / 采样参数 …）",
-		"国内中转常需设置 thinkingFormat，否则思考强度不生效。要逐项配置吗？",
+		tr("高级配置（thinkingFormat / 请求头 / 价格 / 采样参数 …）"),
+		tr("国内中转常需设置 thinkingFormat，否则思考强度不生效。要逐项配置吗？"),
 	);
 
 	let thinkingFormat: ThinkingFormat | undefined;
@@ -376,8 +381,8 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 
 	if (advanced) {
 		// thinkingFormat — critical for OpenAI-compatible gateways with reasoning
-		const formatChoice = await ctx.ui.select("thinking 格式（api.openai.com 可留默认自动检测）", [
-			"默认（Pi 按 URL 自动检测）",
+		const formatChoice = await ctx.ui.select(tr("thinking 格式（api.openai.com 可留默认自动检测）"), [
+			tr("默认（Pi 按 URL 自动检测）"),
 			"openai — reasoning_effort",
 			"deepseek — thinking.type + reasoning_effort",
 			"qwen — enable_thinking",
@@ -387,28 +392,28 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 			"together — reasoning.enabled",
 			"baseten — chat_template_args",
 			"chat-template — chat_template_kwargs",
-			"string-thinking — 顶层 thinking",
+			tr("string-thinking — 顶层 thinking"),
 		]);
 		if (!formatChoice) return;
 		const formatId = formatChoice.split(" — ")[0];
-		if (formatId !== "默认（Pi 按 URL 自动检测）") {
+		if (formatId !== tr("默认（Pi 按 URL 自动检测）")) {
 			thinkingFormat = formatId as ThinkingFormat;
 		}
 
 		// input modalities
-		const vision = await ctx.ui.confirm("模型是否支持图片输入？", "text+image / 仅 text");
+		const vision = await ctx.ui.confirm(tr("模型是否支持图片输入？"), tr("text+image / 仅 text"));
 		inputModalities = vision ? ["text", "image"] : ["text"];
 
 		// API key auth style
 		authHeader = await ctx.ui.confirm(
-			"API key 用 Authorization: Bearer 发送？",
-			"大多数 OpenAI 兼容端点是；某些网关需要关掉。",
+			tr("API key 用 Authorization: Bearer 发送？"),
+			tr("大多数 OpenAI 兼容端点是；某些网关需要关掉。"),
 		);
 
 		// extra headers
 		const headerInput = await ctx.ui.input(
-			"额外请求头（格式 K:V,K:V，回车跳过）",
-			"例如 X-Trace:1,Authorization:Bearer xxx",
+			tr("额外请求头（格式 K:V,K:V，回车跳过）"),
+			tr("例如 X-Trace:1,Authorization:Bearer xxx"),
 		);
 		if (headerInput?.trim()) {
 			extraHeaders = {};
@@ -422,7 +427,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 
 		// cost (USD per million tokens)
 		const costInput = await ctx.ui.input(
-			"价格 input/output/cacheRead/cacheWrite（USD/百万token，回车=全0）",
+			tr("价格 input/output/cacheRead/cacheWrite（USD/百万token，回车=全0）"),
 			"0,0,0,0",
 		);
 		const costParts = (costInput ?? "0,0,0,0").split(",").map((s) => Number(s.trim()) || 0);
@@ -434,15 +439,15 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 		};
 
 		// sampling params
-		const tempInput = await ctx.ui.input("temperature（回车跳过）", "留空=不发送");
-		const topPInput = await ctx.ui.input("top_p（回车跳过）", "留空=不发送");
+		const tempInput = await ctx.ui.input(tr("temperature（回车跳过）"), tr("留空=不发送"));
+		const topPInput = await ctx.ui.input(tr("top_p（回车跳过）"), tr("留空=不发送"));
 		samplingParams = {};
 		if (tempInput?.trim()) samplingParams.temperature = Number(tempInput.trim());
 		if (topPInput?.trim()) samplingParams.top_p = Number(topPInput.trim());
 		if (Object.keys(samplingParams).length === 0) samplingParams = undefined;
 
 		// prompt cache lifetime
-		const cacheInput = await ctx.ui.input("prompt cache 时长 short/long 秒（回车跳过）", "例如 300,3600");
+		const cacheInput = await ctx.ui.input(tr("prompt cache 时长 short/long 秒（回车跳过）"), tr("例如 300,3600"));
 		if (cacheInput?.trim()) {
 			const [short, long] = cacheInput.split(",").map((s) => Number(s.trim()));
 			promptCache = {};
@@ -453,8 +458,8 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 		// thinking level map — map Pi's levels to provider-specific values.
 		// "level:~" hides that level (schema allows null).
 		const tlmInput = await ctx.ui.input(
-			"思考級別映射（Pi級別:供應商值，逗號分隔；~ = 隱藏該級別；回車跳過）",
-			"例如 low:low,medium:medium,high:high,xhigh:~",
+			tr("思考級別映射（Pi級別:供應商值，逗號分隔；~ = 隱藏該級別；回車跳過）"),
+			tr("例如 low:low,medium:medium,high:high,xhigh:~"),
 		);
 		if (tlmInput?.trim()) {
 			thinkingLevelMap = {};
@@ -471,8 +476,8 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 
 		// per-thinking-level sampling overrides (schema: samplingParamsByThinkingLevel)
 		const byLevelInput = await ctx.ui.input(
-			"各思考級別的 temperature 覆蓋（級別:數值，逗號分隔；回車跳過）",
-			"例如 low:0.8,high:0.2",
+			tr("各思考級別的 temperature 覆蓋（級別:數值，逗號分隔；回車跳過）"),
+			tr("例如 low:0.8,high:0.2"),
 		);
 		if (byLevelInput?.trim()) {
 			samplingParamsByThinkingLevel = {};
@@ -493,9 +498,9 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 
 		// input limits — only meaningful for vision models
 		if (vision) {
-			const maxBytesInput = await ctx.ui.input("單請求最大 bytes（回車跳過）", "例如 20000000");
-			const maxPerMsgInput = await ctx.ui.input("單訊息最大圖片數（回車跳過）", "例如 4");
-			const maxPerReqInput = await ctx.ui.input("單請求最大圖片數（回車跳過）", "例如 8");
+			const maxBytesInput = await ctx.ui.input(tr("單請求最大 bytes（回車跳過）"), tr("例如 20000000"));
+			const maxPerMsgInput = await ctx.ui.input(tr("單訊息最大圖片數（回車跳過）"), tr("例如 4"));
+			const maxPerReqInput = await ctx.ui.input(tr("單請求最大圖片數（回車跳過）"), tr("例如 8"));
 			type ImageLimits = NonNullable<NonNullable<ModelDefinition["inputLimits"]>["images"]>;
 			const images: ImageLimits = {};
 			const bytes = Number(maxBytesInput?.trim());
@@ -513,14 +518,14 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	// checkModelOrThrow equivalent — only when we have a literal key to test with
 	if (baseUrl && literalKey) {
 		try {
-			ctx.ui.setWorkingMessage("验证模型连接…");
+			ctx.ui.setWorkingMessage(tr("验证模型连接…"));
 			await checkModel(baseUrl, literalKey, modelId, style, ctx.signal);
 			ctx.ui.setWorkingMessage();
-			ctx.ui.notify("连接验证通过", "info");
+			ctx.ui.notify(tr("连接验证通过"), "info");
 		} catch (error) {
 			ctx.ui.setWorkingMessage();
 			const proceed = await ctx.ui.confirm(
-				"连接验证失败，仍要保存吗？",
+				tr("连接验证失败，仍要保存吗？"),
 				error instanceof Error ? error.message : String(error),
 			);
 			if (!proceed) return;
@@ -613,7 +618,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 			: {}),
 	});
 
-	ctx.ui.notify(`已写入 ${modelsPath()} 与 ${settingsPath()}；/model 选择 ${provider.id}/${modelId}`, "info");
+	ctx.ui.notify(tr`已写入 ${modelsPath()} 与 ${settingsPath()}；/model 选择 ${provider.id}/${modelId}`, "info");
 }
 
 // ---------------------------------------------------------------------------
@@ -694,7 +699,7 @@ export function installLoopGuard(pi: ExtensionAPI): void {
 		if (history.length >= GLOBAL_BREAK && distinct <= 2) {
 			return {
 				block: true,
-				reason: `[loop-guard] 全局熔断：最近 ${GLOBAL_BREAK} 次调用始终在 ${distinct} 种动作间打转，已停止。`,
+				reason: tr`[loop-guard] 全局熔断：最近 ${GLOBAL_BREAK} 次调用始终在 ${distinct} 种动作间打转，已停止。`,
 				terminate: true,
 			};
 		}
@@ -703,7 +708,7 @@ export function installLoopGuard(pi: ExtensionAPI): void {
 		if (streak.outcomeCount >= OUTCOME_BLOCK || streak.count >= BLOCK) {
 			return {
 				block: true,
-				reason: `[loop-guard] ${event.toolName} 相同调用已重复 ${streak.count} 次（相同结果 ${streak.outcomeCount} 次），已阻止。请换一种做法。`,
+				reason: tr`[loop-guard] ${event.toolName} 相同调用已重复 ${streak.count} 次（相同结果 ${streak.outcomeCount} 次），已阻止。请换一种做法。`,
 				terminate: true,
 			};
 		}
@@ -711,7 +716,7 @@ export function installLoopGuard(pi: ExtensionAPI): void {
 		if (!streak.warned && (streak.count === WARN || streak.outcomeCount === OUTCOME_WARN)) {
 			streak.warned = true;
 			ctx.ui.notify(
-				`[loop-guard] ${event.toolName} 连续 ${streak.count} 次相同调用（相同结果 ${streak.outcomeCount} 次），注意避免无意义循环`,
+				tr`[loop-guard] ${event.toolName} 连续 ${streak.count} 次相同调用（相同结果 ${streak.outcomeCount} 次），注意避免无意义循环`,
 				"warning",
 			);
 		}
@@ -724,7 +729,7 @@ export function installLoopGuard(pi: ExtensionAPI): void {
 // ---------------------------------------------------------------------------
 
 export default function (pi: ExtensionAPI): void {
-	pi.registerCommand("qoder-setup", {
+	pi.registerCommand("setup-provider", {
 		description: "Qoder-style BYOK provider wizard (with model discovery + loop guard)",
 		handler: async (args, ctx) => {
 			void args;
@@ -735,6 +740,6 @@ export default function (pi: ExtensionAPI): void {
 	installLoopGuard(pi);
 
 	pi.on("session_start", async (_event, ctx) => {
-		ctx.ui.setStatus("qoder-wizard", "qoder-wizard: /qoder-setup 配置服务商 · loop-guard 已启用");
+		ctx.ui.setStatus("qoder-wizard", tr("qoder-wizard: /setup-provider 配置服务商 · loop-guard 已启用"));
 	});
 }

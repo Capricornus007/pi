@@ -233,6 +233,13 @@ const SkillsInputSchema = Type.Union(
 export const SettingsSchema = Type.Object(
 	{
 		$schema: Type.Optional(Type.String({ description: "JSON Schema reference." })),
+		language: Type.Optional(
+			Type.Union([Type.Literal("system"), Type.Literal("en"), Type.Literal("zh-Hant-TW"), Type.Literal("zh-CN")], {
+				description:
+					'UI language. "system" follows PI_LANG/LANG/LC_ALL (defaults to English). Built-in catalogs: en, zh-Hant-TW, zh-CN.',
+				default: "system",
+			}),
+		),
 		lastChangelogVersion: Type.Optional(Type.String()),
 		extensionChangelogVersions: Type.Optional(
 			Type.Record(Type.String(), Type.String(), {
@@ -503,6 +510,7 @@ export interface WarningSettings extends Static<typeof WarningSettingsSchema> {}
 export interface NoticeSettings extends Static<typeof NoticeSettingsSchema> {}
 export type CodemodeMode = Static<typeof CodemodeModeSchema>;
 export interface CodemodeSettings extends Static<typeof CodemodeSettingsSchema> {}
+export type LanguageSetting = NonNullable<SettingsInput["language"]>;
 export type DefaultProjectTrust = NonNullable<SettingsInput["defaultProjectTrust"]>;
 export type QuietStartup = NonNullable<SettingsInput["quietStartup"]>;
 export type TransportSetting = NonNullable<SettingsInput["transport"]>;

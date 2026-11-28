@@ -1,3 +1,4 @@
+import { t } from "./core/i18n/index.ts";
 /**
  * Main entry point for the coding agent CLI.
  *
@@ -49,6 +50,7 @@ import { AuthStorage, ReadOnlyAuthStorage } from "./core/auth-storage.ts";
 import { exportFromFile } from "./core/export-html/index.ts";
 import type { InlineExtension } from "./core/extensions/types.ts";
 import { applyHttpProxySettings, configureHttpDispatcher } from "./core/http-dispatcher.ts";
+import { setLocale } from "./core/i18n/index.ts";
 import { resolveCliModel, resolveModelScopeWithDiagnostics, type ScopedModel } from "./core/model-resolver.ts";
 import { ModelRuntime } from "./core/model-runtime.ts";
 import { restoreStdout, takeOverStdout } from "./core/output-guard.ts";
@@ -183,7 +185,7 @@ async function runAuthCommand(args: string[]): Promise<boolean> {
 		command = parseAuthCommand(args);
 	} catch (error) {
 		const message = error instanceof AuthCommandError ? error.message : "Failed to parse auth command";
-		console.error(chalk.red(`Error: ${message}`));
+		console.error(chalk.red(t`Error: ${message}`));
 		process.exitCode = 1;
 		return true;
 	}
@@ -244,7 +246,7 @@ async function runAuthCommand(args: string[]): Promise<boolean> {
 		process.exitCode = result.status === "ready" ? 0 : result.status === "not_ready" ? 1 : 2;
 	} catch (error) {
 		const message = error instanceof AuthCommandError ? error.message : "Failed to resolve credential";
-		console.error(chalk.red(`Error: ${message}`));
+		console.error(chalk.red(t`Error: ${message}`));
 		process.exitCode = command.kind === "check" ? 2 : 1;
 	}
 	return true;
@@ -372,7 +374,7 @@ function validateSessionIdFlags(parsed: Args): void {
 		assertValidSessionId(parsed.sessionId);
 	} catch (error: unknown) {
 		const message = error instanceof Error ? error.message : String(error);
-		console.error(chalk.red(`Error: ${message}`));
+		console.error(chalk.red(t`Error: ${message}`));
 		process.exit(1);
 	}
 }
@@ -382,7 +384,7 @@ function openSessionOrExit(path: string, sessionDir?: string): SessionManager {
 		return SessionManager.open(path, sessionDir);
 	} catch (error: unknown) {
 		const message = error instanceof Error ? error.message : String(error);
-		console.error(chalk.red(`Error: ${message}`));
+		console.error(chalk.red(t`Error: ${message}`));
 		process.exit(1);
 	}
 }
@@ -392,7 +394,7 @@ function forkSessionOrExit(sourcePath: string, cwd: string, sessionDir?: string,
 		return SessionManager.forkFrom(sourcePath, cwd, sessionDir, { id: sessionId });
 	} catch (error: unknown) {
 		const message = error instanceof Error ? error.message : String(error);
-		console.error(chalk.red(`Error: ${message}`));
+		console.error(chalk.red(t`Error: ${message}`));
 		process.exit(1);
 	}
 }
@@ -609,7 +611,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	// Modules have already loaded at this point: a value they cached from getAgentDir() at load ignores the flag.
 	const agentDirArg = applyAgentDirArg(cliArgs);
 	if (agentDirArg.kind === "error") {
-		console.error(chalk.red(`Error: ${agentDirArg.message}`));
+		console.error(chalk.red(t`Error: ${agentDirArg.message}`));
 		process.exit(1);
 	}
 	const args = agentDirArg.args;
@@ -679,7 +681,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	if (parsed.diagnostics.length > 0) {
 		for (const d of parsed.diagnostics) {
 			const color = d.type === "error" ? chalk.red : chalk.yellow;
-			console.error(color(`${d.type === "error" ? "Error" : "Warning"}: ${d.message}`));
+			console.error(color(t`${d.type === "error" ? "Error" : "Warning"}: ${d.message}`));
 		}
 		if (parsed.diagnostics.some((d) => d.type === "error")) {
 			process.exit(1);
@@ -699,7 +701,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 			result = await exportFromFile(parsed.export, outputPath);
 		} catch (error: unknown) {
 			const message = error instanceof Error ? error.message : "Failed to export session";
-			console.error(chalk.red(`Error: ${message}`));
+			console.error(chalk.red(t`Error: ${message}`));
 			process.exit(1);
 		}
 		console.log(`Exported to: ${result}`);
@@ -725,6 +727,10 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	time("runMigrations");
 
 	const startupSettingsManager = SettingsManager.create(cwd, agentDir);
+	const configuredLanguage = startupSettingsManager.getGlobalSettings().language;
+	if (configuredLanguage && configuredLanguage !== "system") {
+		setLocale(configuredLanguage);
+	}
 	const startupSettingsDiagnostics = collectSettingsDiagnostics(startupSettingsManager);
 
 	// Experimental first-time setup: analytics opt-in.

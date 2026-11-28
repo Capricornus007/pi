@@ -15,6 +15,7 @@ import type {
 	CompactionModelOverride,
 	DefaultProjectTrust,
 	FullscreenExitOutput,
+	LanguageSetting,
 	MermaidRenderingMode,
 	NoticeSettings,
 	PackageSource,
@@ -37,6 +38,7 @@ export type {
 	DefaultProjectTrust,
 	FullscreenExitOutput,
 	ImageSettings,
+	LanguageSetting,
 	MarkdownSettings,
 	MermaidRenderingMode,
 	NoticeSettings,
@@ -1009,6 +1011,17 @@ export class SettingsManager {
 	setShellPath(path: string | undefined): void {
 		this.globalSettings.shellPath = path;
 		this.markModified("shellPath");
+		this.save();
+	}
+
+	getLanguage(): LanguageSetting {
+		const value = this.globalSettings.language;
+		return value === "en" || value === "zh-Hant-TW" || value === "zh-CN" ? value : "system";
+	}
+
+	setLanguage(language: LanguageSetting): void {
+		this.globalSettings.language = language;
+		this.markModified("language");
 		this.save();
 	}
 

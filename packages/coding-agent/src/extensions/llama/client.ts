@@ -1,4 +1,5 @@
 import { SseDecoder } from "@earendil-works/pi-ai/utils/sse";
+import { t } from "../../core/i18n/index.ts";
 
 export type LlamaModelStatus = "unloaded" | "loading" | "loaded" | "downloading" | "sleeping";
 
@@ -107,7 +108,7 @@ function parseLoadProgress(data: unknown): LlamaProgress | undefined {
 		if (index >= 0) ratio = (index + (stageRatio ?? 0)) / stages.length;
 	}
 	return {
-		message: stage ? `Loading ${stage.replaceAll("_", " ")}` : "Loading model",
+		message: stage ? t`Loading ${stage.replaceAll("_", " ")}` : "Loading model",
 		ratio,
 	};
 }

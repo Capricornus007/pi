@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { t } from "./i18n/index.ts";
 
 export interface SessionCwdIssue {
 	sessionFile?: string;
@@ -38,7 +39,7 @@ export function formatMissingSessionCwdError(issue: SessionCwdIssue): string {
 }
 
 export function formatMissingSessionCwdPrompt(issue: SessionCwdIssue): string {
-	return `Session cwd does not exist: ${issue.sessionCwd}`;
+	return t`Session cwd does not exist: ${issue.sessionCwd}`;
 }
 
 /** How to open a session whose stored cwd is missing: run it in the current cwd once, or fork it there. */
@@ -49,9 +50,9 @@ export function getMissingSessionCwdOptions(
 	issue: SessionCwdIssue,
 ): Array<{ label: string; value: MissingSessionCwdChoice | undefined }> {
 	return [
-		{ label: `Continue in ${issue.fallbackCwd} (asks again next time)`, value: "continue" },
-		{ label: `Fork into ${issue.fallbackCwd} (new session ID, original kept)`, value: "fork" },
-		{ label: "Cancel", value: undefined },
+		{ label: t`Continue in ${issue.fallbackCwd} (asks again next time)`, value: "continue" },
+		{ label: t`Fork into ${issue.fallbackCwd} (new session ID, original kept)`, value: "fork" },
+		{ label: t("Cancel"), value: undefined },
 	];
 }
 

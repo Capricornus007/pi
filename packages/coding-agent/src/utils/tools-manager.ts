@@ -5,6 +5,7 @@ import { join } from "path";
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { getBinDir, VERSION } from "../config.ts";
+import { t } from "../core/i18n/index.ts";
 import { fetchWithRetry } from "./management-http.ts";
 import { getPiUserAgent } from "./pi-user-agent.ts";
 
@@ -184,7 +185,7 @@ function runExtractionCommand(command: string, args: string[]): string | null {
 	if (!result.error && result.status === 0) {
 		return null;
 	}
-	return `${command}: ${formatSpawnFailure(result)}`;
+	return t`${command}: ${formatSpawnFailure(result)}`;
 }
 
 function extractTarGzArchive(archivePath: string, extractDir: string, assetName: string): void {

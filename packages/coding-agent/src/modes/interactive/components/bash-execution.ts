@@ -1,3 +1,4 @@
+import { t } from "../../../core/i18n/index.ts";
 /**
  * Component for displaying bash command execution with streaming output.
  */
@@ -55,7 +56,7 @@ export class BashExecutionComponent extends Container {
 			ui,
 			(spinner) => theme.fg(this.colorKey, spinner),
 			(text) => theme.fg("muted", text),
-			`Running... (${keyText("app.interrupt")} to cancel)`, // Plain text for loader
+			t`Running... (${keyText("app.interrupt")} to cancel)`, // Plain text for loader
 		);
 
 		// Bottom border
@@ -196,7 +197,7 @@ export class BashExecutionComponent extends Container {
 			if (this.status === "cancelled") {
 				statusParts.push(theme.fg("warning", "(cancelled)"));
 			} else if (this.status === "error") {
-				statusParts.push(theme.fg("error", `(exit ${this.exitCode})`));
+				statusParts.push(theme.fg("error", t`(exit ${this.exitCode})`));
 			}
 
 			// Add truncation warning (context truncation, not preview truncation)

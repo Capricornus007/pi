@@ -66,6 +66,8 @@ async function runCli(args: string[]): Promise<{ stdout: string; stderr: string;
 			cwd: projectDir,
 			env: {
 				...process.env,
+				// Keep help text in English so these routing assertions stay locale-independent.
+				PI_LANG: "en",
 				[ENV_AGENT_DIR]: agentDir,
 			},
 			stdio: ["ignore", "pipe", "pipe"],

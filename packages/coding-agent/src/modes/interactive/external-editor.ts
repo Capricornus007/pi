@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { t } from "../../core/i18n/index.ts";
 import { stripBom } from "../../utils/text.ts";
 
 export interface ExternalEditorOptions {
@@ -39,7 +40,7 @@ export async function editInExternalEditor(options: ExternalEditorOptions): Prom
 		});
 
 		if (exit === null) {
-			return { status: "failed", message: `Failed to launch external editor: ${options.command}` };
+			return { status: "failed", message: t`Failed to launch external editor: ${options.command}` };
 		}
 		if (exit !== 0) {
 			return {
@@ -54,7 +55,7 @@ export async function editInExternalEditor(options: ExternalEditorOptions): Prom
 		// unwritable temp dir lands here.
 		return {
 			status: "failed",
-			message: `External editor failed: ${error instanceof Error ? error.message : String(error)}; prompt unchanged`,
+			message: t`External editor failed: ${error instanceof Error ? error.message : String(error)}; prompt unchanged`,
 		};
 	} finally {
 		try {

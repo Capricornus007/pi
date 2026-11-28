@@ -8,6 +8,28 @@
       "type": "string",
       "description": "JSON Schema reference."
     },
+    "language": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "system"
+        },
+        {
+          "type": "string",
+          "const": "en"
+        },
+        {
+          "type": "string",
+          "const": "zh-Hant-TW"
+        },
+        {
+          "type": "string",
+          "const": "zh-CN"
+        }
+      ],
+      "description": "UI language. \"system\" follows PI_LANG/LANG/LC_ALL (defaults to English). Built-in catalogs: en, zh-Hant-TW, zh-CN.",
+      "default": "system"
+    },
     "lastChangelogVersion": {
       "type": "string"
     },

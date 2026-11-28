@@ -1,3 +1,4 @@
+import { t } from "../../core/i18n/index.ts";
 /**
  * Runs one codemode script in the sandbox. Split from tool.ts and loaded through
  * execute.lazy.ts so the sandbox runtime only loads when a script runs.
@@ -414,7 +415,7 @@ function formatError(result: Extract<CodemodeResult, { ok: false }>, calls: read
 	const { error } = result;
 	const head =
 		error.kind === "script"
-			? (error.stack ?? `${error.name ?? "Error"}: ${error.message}`)
+			? (error.stack ?? t`${error.name ?? "Error"}: ${error.message}`)
 			: error.kind === "timeout"
 				? `Script timed out: ${error.message}`
 				: error.kind === "aborted"

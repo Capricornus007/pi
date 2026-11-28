@@ -1,3 +1,4 @@
+import { t } from "../core/i18n/index.ts";
 /**
  * `--agent-dir <dir>`, the command-line form of PI_CODING_AGENT_DIR. The flag is applied by setting the variable,
  * because pi, extensions (through the exported `getAgentDir()`) and child processes all read the agent dir from it.
@@ -38,7 +39,7 @@ function takeAgentDirArg(args: string[]): AgentDirArg {
 			continue;
 		}
 		agentDir = args[++i];
-		if (!agentDir) return { kind: "error", message: "--agent-dir requires a directory" };
+		if (!agentDir) return { kind: "error", message: t("--agent-dir requires a directory") };
 	}
 	return { kind: "ok", args: rest, agentDir };
 }

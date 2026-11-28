@@ -1,6 +1,7 @@
 import type { ProgramStatus, Terminal } from "@earendil-works/pi-tui";
 import { APP_NAME } from "../../config.ts";
 import type { AgentSessionEvent } from "../../core/agent-session.ts";
+import { t } from "../../core/i18n/index.ts";
 
 export type BlockedStatus = { kind: NonNullable<ProgramStatus["kind"]>; message: string };
 
@@ -108,7 +109,7 @@ export class ProgramStatusReporter {
 	private currentStatus(): ProgramStatus {
 		const blocked = [...this.blocked.values()].at(-1);
 		if (blocked) return { state: "blocked", ...blocked };
-		if (this.compacting) return { state: "working", message: "Compacting context" };
+		if (this.compacting) return { state: "working", message: t("Compacting context") };
 		const status = this.runActive ? { state: "working" as const } : this.restingStatus;
 		if (status.state === "working" || status.state === "done") return { ...status, message: this.getSessionName() };
 		return status;

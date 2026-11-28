@@ -8,6 +8,7 @@ import { type Container, type EditorComponent, hyperlink, type TUI } from "@eare
 import { getAuthCredential } from "../../cli/auth-command.ts";
 import { getShareViewerUrl } from "../../config.ts";
 import type { AgentSession } from "../../core/agent-session.ts";
+import { t } from "../../core/i18n/index.ts";
 import { exportSessionToJsonl } from "../../core/session-export.ts";
 import { BorderedLoader } from "./components/bordered-loader.ts";
 import { theme } from "./theme/theme.ts";
@@ -60,7 +61,7 @@ export async function shareSession(context: SessionShareContext): Promise<void> 
 		tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-share-"));
 	} catch (error: unknown) {
 		// /share runs from the editor's submit handler, where a thrown error would crash pi.
-		context.showError(`Failed to export session: ${error instanceof Error ? error.message : "Unknown error"}`);
+		context.showError(t`Failed to export session: ${error instanceof Error ? error.message : "Unknown error"}`);
 		return;
 	}
 	const jsonlFile = path.join(tempDir, "session.jsonl");
@@ -70,14 +71,14 @@ export async function shareSession(context: SessionShareContext): Promise<void> 
 		try {
 			exportSessionForShare(jsonlFile, context.session);
 		} catch (error: unknown) {
-			context.showError(`Failed to export session: ${error instanceof Error ? error.message : "Unknown error"}`);
+			context.showError(t`Failed to export session: ${error instanceof Error ? error.message : "Unknown error"}`);
 			return;
 		}
 		const destination = context.session.settingsManager.getSessionShareDestination();
 		if (destination !== "gist") {
 			if (await tryShareViaRadius(jsonlFile, context)) return;
 			if (destination === "radius") {
-				context.showError("Radius authentication is not configured. Run '/login radius' first.");
+				context.showError(t("Radius authentication is not configured. Run '/login radius' first."));
 				return;
 			}
 		}
@@ -85,18 +86,18 @@ export async function shareSession(context: SessionShareContext): Promise<void> 
 		try {
 			const authResult = spawnSync("gh", ["auth", "status"], { encoding: "utf-8" });
 			if (authResult.status !== 0) {
-				context.showError("GitHub CLI is not logged in. Run 'gh auth login' first.");
+				context.showError(t("GitHub CLI is not logged in. Run 'gh auth login' first."));
 				return;
 			}
 		} catch {
-			context.showError("GitHub CLI (gh) is not installed. Install it from https://cli.github.com/");
+			context.showError(t("GitHub CLI (gh) is not installed. Install it from https://cli.github.com/"));
 			return;
 		}
 
 		try {
 			await context.session.exportToHtml(htmlFile, { themeName: theme.name });
 		} catch (error: unknown) {
-			context.showError(`Failed to export session: ${error instanceof Error ? error.message : "Unknown error"}`);
+			context.showError(t`Failed to export session: ${error instanceof Error ? error.message : "Unknown error"}`);
 			return;
 		}
 		await shareViaGist(htmlFile, context);
@@ -118,21 +119,21 @@ async function tryShareViaRadius(tmpFile: string, context: SessionShareContext):
 	);
 	if (!token) return false;
 
-	const loader = new BorderedLoader(context.ui, theme, "Uploading to Radius...");
+	const loader = new BorderedLoader(context.ui, theme, t("Uploading to Radius..."));
 	context.editorContainer.clear();
 	context.editorContainer.addChild(loader);
 	context.ui.setFocus(loader);
 	context.ui.requestRender();
 	loader.onAbort = () => {
 		restoreEditor(loader, context);
-		context.showStatus("Share cancelled");
+		context.showStatus(t("Share cancelled"));
 	};
 
 	try {
 		const body = fs.readFileSync(tmpFile);
 		const url = new URL("/v1/artifacts", DEFAULT_RADIUS_GATEWAY);
 		url.searchParams.set("visibility", "organization");
-		url.searchParams.set("title", "Pi session");
+		url.searchParams.set("title", t("Pi session"));
 		const response = await fetch(url, {
 			method: "POST",
 			headers: {
@@ -152,18 +153,18 @@ async function tryShareViaRadius(tmpFile: string, context: SessionShareContext):
 		restoreEditor(loader, context);
 		if (!response.ok || !json?.artifact) {
 			context.showError(
-				`Failed to upload Radius artifact: ${json?.error || response.statusText || response.status}`,
+				t`Failed to upload Radius artifact: ${json?.error || response.statusText || response.status}`,
 			);
 			return true;
 		}
 		const shareUrl = json.artifact.canonical_url;
-		context.showStatus(`Share URL: ${hyperlink(shareUrl, shareUrl)}`);
+		context.showStatus(t`Share URL: ${hyperlink(shareUrl, shareUrl)}`);
 		return true;
 	} catch (error: unknown) {
 		if (!loader.signal.aborted) {
 			restoreEditor(loader, context);
 			context.showError(
-				`Failed to upload Radius artifact: ${error instanceof Error ? error.message : "Unknown error"}`,
+				t`Failed to upload Radius artifact: ${error instanceof Error ? error.message : "Unknown error"}`,
 			);
 		}
 		return true;
@@ -171,7 +172,7 @@ async function tryShareViaRadius(tmpFile: string, context: SessionShareContext):
 }
 
 async function shareViaGist(tmpFile: string, context: SessionShareContext): Promise<void> {
-	const loader = new BorderedLoader(context.ui, theme, "Creating gist...");
+	const loader = new BorderedLoader(context.ui, theme, t("Creating gist..."));
 	context.editorContainer.clear();
 	context.editorContainer.addChild(loader);
 	context.ui.setFocus(loader);
@@ -181,7 +182,7 @@ async function shareViaGist(tmpFile: string, context: SessionShareContext): Prom
 	loader.onAbort = () => {
 		proc?.kill();
 		restoreEditor(loader, context);
-		context.showStatus("Share cancelled");
+		context.showStatus(t("Share cancelled"));
 	};
 
 	try {
@@ -204,14 +205,14 @@ async function shareViaGist(tmpFile: string, context: SessionShareContext): Prom
 		restoreEditor(loader, context);
 
 		if (result.code !== 0) {
-			context.showError(`Failed to create gist: ${result.stderr?.trim() || "Unknown error"}`);
+			context.showError(t`Failed to create gist: ${result.stderr?.trim() || "Unknown error"}`);
 			return;
 		}
 
 		const gistUrl = result.stdout?.trim();
 		const gistId = gistUrl?.split("/").pop();
 		if (!gistId) {
-			context.showError("Failed to parse gist ID from gh output");
+			context.showError(t("Failed to parse gist ID from gh output"));
 			return;
 		}
 
@@ -220,7 +221,7 @@ async function shareViaGist(tmpFile: string, context: SessionShareContext): Prom
 	} catch (error: unknown) {
 		if (!loader.signal.aborted) {
 			restoreEditor(loader, context);
-			context.showError(`Failed to create gist: ${error instanceof Error ? error.message : "Unknown error"}`);
+			context.showError(t`Failed to create gist: ${error instanceof Error ? error.message : "Unknown error"}`);
 		}
 	}
 }

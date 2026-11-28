@@ -1,3 +1,4 @@
+import { t } from "../core/i18n/index.ts";
 /**
  * List available models with optional fuzzy search
  */
@@ -44,7 +45,7 @@ export async function listModels(
 	}
 
 	if (filteredModels.length === 0) {
-		console.log(`No models matching "${searchPattern}"`);
+		console.log(t`No models matching "${searchPattern}"`);
 		return;
 	}
 
@@ -69,7 +70,7 @@ export async function listModels(
 		provider: "provider",
 		model: "model",
 		context: "context",
-		maxOut: "max-out",
+		maxOut: t("max-out"),
 		thinking: "thinking",
 		images: "images",
 	};

@@ -100,7 +100,7 @@ export class ArminComponent implements Component {
 			return ` ${theme.fg("accent", clipped)}${" ".repeat(padRight)}`;
 		});
 
-		// Add "ARMIN SAYS HI" at the end
+		// Add t("ARMIN SAYS HI") at the end
 		const message = "ARMIN SAYS HI";
 		const msgPadRight = Math.max(0, width - padding - message.length);
 		this.cachedLines.push(` ${theme.fg("accent", message)}${" ".repeat(msgPadRight)}`);

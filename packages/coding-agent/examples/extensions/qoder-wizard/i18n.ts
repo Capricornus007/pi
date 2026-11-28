@@ -1,0 +1,205 @@
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: Catalog keys and values intentionally contain ${} interpolation markers.
+/**
+ * Self-contained i18n for the setup-provider wizard extension.
+ *
+ * The wizard's original strings are Simplified Chinese (they were authored in
+ * Chinese). English is provided as a full translation and Traditional Chinese
+ * (Taiwan) as well. Locale is resolved from PI_LANG / LANG / LC_ALL, matching
+ * the core CLI. No external translation API is used.
+ */
+type Locale = "en" | "zh-Hant-TW" | "zh-CN";
+
+type Dict = Record<string, string>;
+
+function normalize(input: string | undefined): Locale {
+	if (!input) return "en";
+	const tag = input.trim().replace(/_/g, "-").replace(/\..*$/, "").toLowerCase();
+	if (tag.startsWith("en")) return "en";
+	if (tag.startsWith("zh")) {
+		if (tag.includes("hant") || tag.includes("-tw") || tag.includes("-hk") || tag.includes("-mo")) {
+			return "zh-Hant-TW";
+		}
+		return "zh-CN";
+	}
+	return "en";
+}
+
+// English is the base locale; PI_LANG (or the system locale) opts into a catalog.
+let locale: Locale = normalize(process.env.PI_LANG || process.env.LC_ALL || process.env.LANG);
+
+export function setWizardLocale(value: string): void {
+	locale = normalize(value);
+}
+
+const dict: Record<Locale, Dict> = {
+	"zh-CN": {}, // identity: source strings are already Simplified Chinese
+	"zh-Hant-TW": {
+		"1/8 选择服务商 / Custom URL": "1/8 選擇服務提供者 / 自訂 URL",
+		"3/8 输入 Base URL (http/https)": "3/8 輸入 Base URL (http/https)",
+		"https://api.example.com/v1": "https://api.example.com/v1",
+		"3/8 Base URL (内置服务商，可直接回车用默认)": "3/8 Base URL (內建服務提供者，可直接按 Enter 用預設)",
+		"留空使用 ${} 默认端点": "留空使用 ${} 預設端點",
+		"解析模型列表…": "解析模型清單…",
+		"解析到 ${} 个模型": "解析到 ${} 個模型",
+		"解析模型列表失败：${}": "解析模型清單失敗：${}",
+		"↻ 重新解析模型列表": "↻ 重新解析模型清單",
+		"✎ 手动输入 model ID": "✎ 手動輸入 model ID",
+		"2/8 选择模型": "2/8 選擇模型",
+		"重新解析到 ${} 个模型": "重新解析到 ${} 個模型",
+		"解析失败：${}": "解析失敗：${}",
+		"2/8 选择模型 (已刷新)": "2/8 選擇模型 (已重新整理)",
+		"4/8 输入 model ID": "4/8 輸入 model ID",
+		"例如 gpt-4o": "例如 gpt-4o",
+		"5/8 显示名称 (可选，回车跳过)": "5/8 顯示名稱 (選填，按 Enter 跳過)",
+		"6/8 API 格式": "6/8 API 格式",
+		"7/8 API Key 来源": "7/8 API Key 來源",
+		"环境变量 ${} (推荐)": "環境變數 ${} (建議)",
+		"直接输入并写入 models.json": "直接輸入並寫入 models.json",
+		环境变量: "環境變數",
+		"请导出 ${}=... 后使用": "請先匯出 ${}=... 再使用",
+		"输入 API key": "輸入 API key",
+		"sk-...": "sk-...",
+		"8/8 上下文窗口": "8/8 上下文視窗",
+		"8/8 推理思考强度 (默认)": "8/8 推理思考強度 (預設)",
+		"8/8 最大输出 tokens (回车=16384)": "8/8 最大輸出 tokens (Enter=16384)",
+		"16384": "16384",
+		"高级配置（thinkingFormat / 请求头 / 价格 / 采样参数 …）":
+			"進階設定 (thinkingFormat / 請求標頭 / 價格 / 取樣參數 …)",
+		"国内中转常需设置 thinkingFormat，否则思考强度不生效。要逐项配置吗？":
+			"國內中轉常需設定 thinkingFormat，否則思考強度不會生效。要逐項設定嗎？",
+		"thinking 格式（api.openai.com 可留默认自动检测）": "thinking 格式 (api.openai.com 可保留預設自動偵測)",
+		"默认（Pi 按 URL 自动检测）": "預設 (Pi 依 URL 自動偵測)",
+		"string-thinking — 顶层 thinking": "string-thinking — 頂層 thinking",
+		"模型是否支持图片输入？": "模型是否支援圖片輸入？",
+		"text+image / 仅 text": "text+image / 僅 text",
+		"API key 用 Authorization: Bearer 发送？": "API key 用 Authorization: Bearer 傳送？",
+		"大多数 OpenAI 兼容端点是；某些网关需要关掉。": "大多數 OpenAI 相容端點是；某些閘道需要關閉。",
+		"额外请求头（格式 K:V,K:V，回车跳过）": "額外請求標頭 (格式 K:V,K:V，Enter 跳過)",
+		"例如 X-Trace:1,Authorization:Bearer xxx": "例如 X-Trace:1,Authorization:Bearer xxx",
+		"价格 input/output/cacheRead/cacheWrite（USD/百万token，回车=全0）":
+			"價格 input/output/cacheRead/cacheWrite (USD/百萬 token，Enter=全 0)",
+		"temperature（回车跳过）": "temperature (Enter 跳過)",
+		"留空=不发送": "留空=不傳送",
+		"top_p（回车跳过）": "top_p (Enter 跳過)",
+		"prompt cache 时长 short/long 秒（回车跳过）": "prompt cache 時長 short/long 秒 (Enter 跳過)",
+		"例如 300,3600": "例如 300,3600",
+		"思考級別映射（Pi級別:供應商值，逗號分隔；~ = 隱藏該級別；回車跳過）":
+			"思考級別對應 (Pi 級別:供應商值，逗號分隔；~ = 隱藏該級別；Enter 跳過)",
+		"例如 low:low,medium:medium,high:high,xhigh:~": "例如 low:low,medium:medium,high:high,xhigh:~",
+		"各思考級別的 temperature 覆蓋（級別:數值，逗號分隔；回車跳過）":
+			"各思考級別的 temperature 覆蓋 (級別:數值，逗號分隔；Enter 跳過)",
+		"例如 low:0.8,high:0.2": "例如 low:0.8,high:0.2",
+		"單請求最大 bytes（回車跳過）": "單請求最大 bytes (Enter 跳過)",
+		"例如 20000000": "例如 20000000",
+		"單訊息最大圖片數（回車跳過）": "單訊息最大圖片數 (Enter 跳過)",
+		"例如 4": "例如 4",
+		"單請求最大圖片數（回車跳過）": "單請求最大圖片數 (Enter 跳過)",
+		"例如 8": "例如 8",
+		"验证模型连接…": "驗證模型連線…",
+		连接验证通过: "連線驗證通過",
+		"连接验证失败，仍要保存吗？": "連線驗證失敗，仍要儲存嗎？",
+		"已写入 ${} 与 ${}；/model 选择 ${}/${}": "已寫入 ${} 與 ${}；/model 選擇 ${}/${}",
+		配置服务商: "設定服務提供者",
+		"loop-guard 已启用": "loop-guard 已啟用",
+		"qoder-wizard: /setup-provider 配置服务商 · loop-guard 已启用":
+			"qoder-wizard: /setup-provider 設定服務提供者 · loop-guard 已啟用",
+		"[loop-guard] 全局熔断：最近 ${} 次调用始终在 ${} 种动作间打转，已停止。":
+			"[loop-guard] 全域熔斷：最近 ${} 次呼叫始終在 ${} 種動作間打轉，已停止。",
+		"[loop-guard] ${} 相同调用已重复 ${} 次（相同结果 ${} 次），已阻止。请换一种做法。":
+			"[loop-guard] ${} 相同呼叫已重複 ${} 次 (相同結果 ${} 次)，已阻止。請換一種做法。",
+		"[loop-guard] ${} 连续 ${} 次相同调用（相同结果 ${} 次），注意避免无意义循环":
+			"[loop-guard] ${} 連續 ${} 次相同呼叫 (相同結果 ${} 次)，注意避免無意義迴圈",
+	},
+	en: {
+		"1/8 选择服务商 / Custom URL": "1/8 Select provider / Custom URL",
+		"3/8 输入 Base URL (http/https)": "3/8 Enter Base URL (http/https)",
+		"https://api.example.com/v1": "https://api.example.com/v1",
+		"3/8 Base URL (内置服务商，可直接回车用默认)": "3/8 Base URL (built-in provider, press Enter to use default)",
+		"留空使用 ${} 默认端点": "Leave empty to use ${} default endpoint",
+		"解析模型列表…": "Fetching model list…",
+		"解析到 ${} 个模型": "Found ${} models",
+		"解析模型列表失败：${}": "Failed to fetch model list: ${}",
+		"↻ 重新解析模型列表": "↻ Re-fetch model list",
+		"✎ 手动输入 model ID": "✎ Enter model ID manually",
+		"2/8 选择模型": "2/8 Select model",
+		"重新解析到 ${} 个模型": "Re-fetched ${} models",
+		"解析失败：${}": "Fetch failed: ${}",
+		"2/8 选择模型 (已刷新)": "2/8 Select model (refreshed)",
+		"4/8 输入 model ID": "4/8 Enter model ID",
+		"例如 gpt-4o": "e.g. gpt-4o",
+		"5/8 显示名称 (可选，回车跳过)": "5/8 Display name (optional, Enter to skip)",
+		"6/8 API 格式": "6/8 API style",
+		"7/8 API Key 来源": "7/8 API key source",
+		"环境变量 ${} (推荐)": "Environment variable ${} (recommended)",
+		"直接输入并写入 models.json": "Enter directly and write to models.json",
+		环境变量: "Environment variable",
+		"请导出 ${}=... 后使用": "Please export ${}=... then use",
+		"输入 API key": "Enter API key",
+		"sk-...": "sk-...",
+		"8/8 上下文窗口": "8/8 Context window",
+		"8/8 推理思考强度 (默认)": "8/8 Reasoning effort (default)",
+		"8/8 最大输出 tokens (回车=16384)": "8/8 Max output tokens (Enter=16384)",
+		"16384": "16384",
+		"高级配置（thinkingFormat / 请求头 / 价格 / 采样参数 …）":
+			"Advanced options (thinkingFormat / headers / cost / sampling params …)",
+		"国内中转常需设置 thinkingFormat，否则思考强度不生效。要逐项配置吗？":
+			"Domestic relays often need thinkingFormat set, otherwise reasoning effort has no effect. Configure item by item?",
+		"thinking 格式（api.openai.com 可留默认自动检测）":
+			"thinking format (api.openai.com can keep auto-detect default)",
+		"默认（Pi 按 URL 自动检测）": "Default (Pi auto-detects from URL)",
+		"string-thinking — 顶层 thinking": "string-thinking — top-level thinking",
+		"模型是否支持图片输入？": "Does the model support image input?",
+		"text+image / 仅 text": "text+image / text only",
+		"API key 用 Authorization: Bearer 发送？": "Send API key with Authorization: Bearer?",
+		"大多数 OpenAI 兼容端点是；某些网关需要关掉。": "Most OpenAI-compatible endpoints do; some gateways need it off.",
+		"额外请求头（格式 K:V,K:V，回车跳过）": "Extra headers (format K:V,K:V, Enter to skip)",
+		"例如 X-Trace:1,Authorization:Bearer xxx": "e.g. X-Trace:1,Authorization:Bearer xxx",
+		"价格 input/output/cacheRead/cacheWrite（USD/百万token，回车=全0）":
+			"Cost input/output/cacheRead/cacheWrite (USD per million tokens, Enter=all 0)",
+		"temperature（回车跳过）": "temperature (Enter to skip)",
+		"留空=不发送": "empty=not sent",
+		"top_p（回车跳过）": "top_p (Enter to skip)",
+		"prompt cache 时长 short/long 秒（回车跳过）": "prompt cache duration short/long seconds (Enter to skip)",
+		"例如 300,3600": "e.g. 300,3600",
+		"思考級別映射（Pi級別:供應商值，逗號分隔；~ = 隱藏該級別；回車跳過）":
+			"Thinking level map (Pi level:provider value, comma separated; ~ = hide that level; Enter to skip)",
+		"例如 low:low,medium:medium,high:high,xhigh:~": "e.g. low:low,medium:medium,high:high,xhigh:~",
+		"各思考級別的 temperature 覆蓋（級別:數值，逗號分隔；回車跳過）":
+			"temperature overrides per thinking level (level:value, comma separated; Enter to skip)",
+		"例如 low:0.8,high:0.2": "e.g. low:0.8,high:0.2",
+		"單請求最大 bytes（回車跳過）": "Max bytes per request (Enter to skip)",
+		"例如 20000000": "e.g. 20000000",
+		"單訊息最大圖片數（回車跳過）": "Max images per message (Enter to skip)",
+		"例如 4": "e.g. 4",
+		"單請求最大圖片數（回車跳過）": "Max images per request (Enter to skip)",
+		"例如 8": "e.g. 8",
+		"验证模型连接…": "Verifying model connection…",
+		连接验证通过: "Connection verified",
+		"连接验证失败，仍要保存吗？": "Connection verification failed. Save anyway?",
+		"已写入 ${} 与 ${}；/model 选择 ${}/${}": "Wrote ${} and ${}; select ${}/${} with /model",
+		配置服务商: "configure provider",
+		"loop-guard 已启用": "loop-guard enabled",
+		"qoder-wizard: /setup-provider 配置服务商 · loop-guard 已启用":
+			"qoder-wizard: /setup-provider configure provider · loop-guard enabled",
+		"[loop-guard] 全局熔断：最近 ${} 次调用始终在 ${} 种动作间打转，已停止。":
+			"[loop-guard] Global circuit breaker: last ${} calls kept cycling among ${} actions; stopped.",
+		"[loop-guard] ${} 相同调用已重复 ${} 次（相同结果 ${} 次），已阻止。请换一种做法。":
+			"[loop-guard] ${} identical call repeated ${} times (same result ${} times); blocked. Try a different approach.",
+		"[loop-guard] ${} 连续 ${} 次相同调用（相同结果 ${} 次），注意避免无意义循环":
+			"[loop-guard] ${} ${} consecutive identical calls (same result ${} times); avoid a meaningless loop",
+	},
+};
+
+/** Translate a wizard source string (Simplified Chinese) into the active locale. */
+export function tr(source: string): string;
+export function tr(strings: TemplateStringsArray, ...values: unknown[]): string;
+export function tr(source: string | TemplateStringsArray, ...rest: unknown[]): string {
+	if (typeof source !== "string") {
+		const key: string = source.join("${}");
+		const translated = locale === "zh-CN" ? key : (dict[locale][key] ?? key);
+		const values = rest;
+		return translated.replace(/\$\{\}/g, () => String(values.shift() ?? ""));
+	}
+	if (locale === "zh-CN") return source;
+	return dict[locale][source] ?? source;
+}
