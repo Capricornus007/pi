@@ -284,4 +284,32 @@ describe("qoder-wizard config validity", () => {
 		};
 		expect(Value.Check(WizardOutputSchema, config)).toBe(true);
 	});
+
+	it("batch-added models and batch reasoning levels validate against the schema", () => {
+		// Mirrors what batchAddModels / batch-set-reasoning write for a 3-model batch.
+		const pickLevels = ["low", "medium", "high"] as const;
+		const defs = ["model-a", "model-b", "model-c"].map((id) => ({
+			id,
+			name: id,
+			api: "openai-completions",
+			reasoning: true,
+			thinkingLevelMap: Object.fromEntries(pickLevels.map((l) => [l, l])),
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: 131072,
+			maxTokens: 8192,
+		}));
+		const config = {
+			$schema: "https://pi.dev/schemas/models.schema.json",
+			providers: {
+				"my-proxy": {
+					baseUrl: "https://api.example.com/v1",
+					api: "openai-completions",
+					apiKey: "$MY_PROXY_API_KEY",
+					models: defs,
+				},
+			},
+		};
+		expect(Value.Check(WizardOutputSchema, config)).toBe(true);
+	});
 });

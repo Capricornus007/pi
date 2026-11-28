@@ -10,7 +10,10 @@
  *   2. Valid persistence to ~/.pi/agent/models.json (with $schema) and
  *      ~/.pi/agent/settings.json (defaultThinkingLevel), validated through
  *      Pi's own schemas before writing.
- *   3. Loop guard on `tool_call`: warns on the 3rd identical call, blocks on
+ *   3. /manage-models — wizard-based model manager: list / add one / batch add
+ *      / batch delete / batch-edit supported thinking levels, with live
+ *      re-registration and valid persistence to models.json.
+ *   4. Loop guard on `tool_call`: warns on the 3rd identical call, blocks on
  *      the 5th with terminate, plus a global circuit breaker at 30 calls.
  *
  * Install: copy this directory to ~/.pi/agent/extensions/qoder-wizard
@@ -689,6 +692,394 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 }
 
 // ---------------------------------------------------------------------------
+// Model manager — full wizard-based management (add / batch add / delete /
+// batch set thinking levels), on top of the same models.json / settings.json.
+// ---------------------------------------------------------------------------
+
+const DONE_MARK = "✓ 完成";
+
+/** Reusable checkbox-style multi-select built on ctx.ui.select (no native multi-select API). */
+async function multiSelect<T extends string>(
+	ctx: ExtensionContext,
+	title: string,
+	options: readonly T[],
+): Promise<T[] | undefined> {
+	if (options.length === 0) return [];
+	const selected = new Set<T>();
+	while (true) {
+		const rows = options.map((o) => `${selected.has(o) ? tr("☑") : tr("☐")} ${o}`);
+		const pick = await ctx.ui.select(`${title}  (${selected.size}/${options.length})`, [...rows, tr(DONE_MARK)]);
+		if (!pick) return undefined;
+		if (pick === tr(DONE_MARK)) return [...selected];
+		const index = rows.indexOf(pick);
+		if (index < 0) return undefined;
+		const option = options[index];
+		if (selected.has(option)) selected.delete(option);
+		else selected.add(option);
+	}
+}
+
+/** Provider ids currently in models.json (plus a "new provider" escape hatch). */
+function listProviderIds(): string[] {
+	const models = readJson(modelsPath());
+	const providers = (models.providers ?? {}) as Record<string, ProviderConfig>;
+	return Object.keys(providers);
+}
+
+type RefreshFn = (context: { signal: AbortSignal }) => Promise<NonNullable<ProviderConfig["models"]>>;
+
+/** Re-register a provider live so edits take effect without restart. */
+function reRegisterProvider(pi: ExtensionAPI, id: string, config: ProviderConfig, refresh?: RefreshFn): void {
+	pi.unregisterProvider(id);
+	pi.registerProvider(id, {
+		...(config.baseUrl ? { baseUrl: config.baseUrl } : {}),
+		apiKey: config.apiKey ?? "",
+		api: config.api ?? "openai-completions",
+		authHeader: config.authHeader,
+		headers: config.headers,
+		models: config.models as never,
+		...(refresh
+			? {
+					async refreshModels(context) {
+						return refresh(context);
+					},
+				}
+			: {}),
+	});
+}
+
+/** Persist the whole models.json providers map and re-register the touched provider. */
+function persistProvider(pi: ExtensionAPI, id: string, config: ProviderConfig, refresh?: RefreshFn): void {
+	const models = readJson(modelsPath());
+	const providers = (models.providers ?? {}) as Record<string, ProviderConfig>;
+	providers[id] = JSON.parse(JSON.stringify(config)) as ProviderConfig;
+	models.$schema = SCHEMA_MODELS;
+	models.providers = providers;
+	writeJson(modelsPath(), models);
+	reRegisterProvider(pi, id, config, refresh);
+}
+
+/** Batch-create model definitions that share one set of options. */
+async function batchAddModels(
+	pi: ExtensionAPI,
+	ctx: ExtensionContext,
+	providerId: string,
+	baseUrl: string,
+	apiKeyRef: string,
+	style: string,
+	catalogue: DiscoveredModel[],
+): Promise<void> {
+	const ids = catalogue.map((m) => m.id);
+	const picked = await multiSelect(ctx, tr("批量添加：选择模型"), ids);
+	if (!picked || picked.length === 0) return;
+
+	const detectedContext = catalogue.find((m) => m.id === picked[0])?.contextWindow;
+	const contextChoice = await ctx.ui.select(tr("批量：上下文窗口"), [
+		...(detectedContext ? [tr`✓ 自动检测 ${detectedContext} tokens`] : []),
+		...CONTEXT_WINDOWS.map((c) => c.label),
+		tr("✎ 手动输入"),
+	]);
+	if (!contextChoice) return;
+	let contextWindow: number;
+	if (detectedContext && contextChoice === tr`✓ 自动检测 ${detectedContext} tokens`) contextWindow = detectedContext;
+	else if (contextChoice === tr("✎ 手动输入"))
+		contextWindow =
+			Number.parseInt((await ctx.ui.input(tr("输入上下文窗口 tokens"), tr("例如 128000"))) ?? "", 10) || 128_000;
+	else contextWindow = CONTEXT_WINDOWS.find((c) => c.label === contextChoice)?.tokens ?? 128_000;
+
+	const detectedMax = catalogue.find((m) => m.id === picked[0])?.maxTokens;
+	const maxTokensInput = await ctx.ui.input(
+		detectedMax
+			? tr`批量：最大输出 tokens (检测值 ${detectedMax}，回车采用)`
+			: tr("批量：最大输出 tokens (回车=16384)"),
+		String(detectedMax ?? 16384),
+	);
+	const maxTokens = Number.parseInt(maxTokensInput ?? "", 10) || detectedMax || 16384;
+
+	// Batch thinking levels: pick which Pi levels the batch supports.
+	const levelChoices = await multiSelect(ctx, tr("批量：选择支持的思考强度"), [...THINKING_LEVELS]);
+	if (!levelChoices) return;
+	const supportsReasoning = levelChoices.some((l) => l !== "off");
+	const defaultThinking: ThinkingLevel = levelChoices.find((l) => l !== "off") ?? "off";
+
+	const models = readJson(modelsPath());
+	const providers = (models.providers ?? {}) as Record<string, ProviderConfig>;
+	const provider = providers[providerId] ?? { api: style, baseUrl, apiKey: apiKeyRef, models: [] };
+	const existing = (provider.models ?? []) as ModelDefinition[];
+	const byId = new Map(existing.map((m) => [m.id, m]));
+
+	for (const id of picked) {
+		const meta = catalogue.find((m) => m.id === id);
+		const tlm: Partial<Record<ThinkingLevel, string | null>> = {};
+		for (const level of levelChoices) {
+			if (level === "off") continue;
+			tlm[level] = level; // identity map; user can edit per-model later
+		}
+		const def: ModelDefinition = {
+			id,
+			name: id,
+			api: style,
+			reasoning: supportsReasoning,
+			input: ["text"],
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			contextWindow: meta?.contextWindow ?? contextWindow,
+			maxTokens: meta?.maxTokens ?? maxTokens,
+			...(Object.keys(tlm).length > 0 ? { thinkingLevelMap: tlm } : {}),
+		};
+		byId.set(id, def); // replace or add
+	}
+	provider.models = [...byId.values()];
+	provider.baseUrl = provider.baseUrl ?? baseUrl;
+	provider.apiKey = provider.apiKey ?? apiKeyRef;
+	provider.api = provider.api ?? style;
+	persistProvider(pi, providerId, provider, ({ signal }) =>
+		fetchModelCatalogue(baseUrl, apiKeyRef, signal).then((rows) =>
+			rows.map((m) => ({
+				id: m.id,
+				name: m.id,
+				reasoning: supportsReasoning,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: m.contextWindow ?? contextWindow,
+				maxTokens: m.maxTokens ?? maxTokens,
+			})),
+		),
+	);
+
+	const settings = readJson(settingsPath());
+	const levels = (settings.modelThinkingLevels ?? {}) as Record<string, string>;
+	for (const id of picked) levels[`${providerId}/${id}`] = defaultThinking;
+	settings.modelThinkingLevels = levels;
+	writeJson(settingsPath(), settings);
+
+	ctx.ui.notify(tr`已批量添加 ${picked.length} 个模型到 ${providerId}`, "info");
+}
+
+async function runModelManager(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
+	if (!ctx.hasUI) {
+		ctx.ui.notify(tr("需要交互式终端"), "warning");
+		return;
+	}
+	const providerIds = listProviderIds();
+	if (providerIds.length === 0) {
+		ctx.ui.notify(tr("尚无服务商，请先用 /setup-provider 添加"), "warning");
+		return;
+	}
+	const providerId = await ctx.ui.select(tr("管理模型：选择服务商"), providerIds);
+	if (!providerId) return;
+
+	while (true) {
+		const models = readJson(modelsPath());
+		const providers = (models.providers ?? {}) as Record<string, ProviderConfig>;
+		const config = providers[providerId];
+		if (!config) {
+			ctx.ui.notify(tr`服务商 ${providerId} 已不存在`, "warning");
+			return;
+		}
+		const defs = (config.models ?? []) as ModelDefinition[];
+		const baseUrl = config.baseUrl ?? "";
+		const apiKeyRef = config.apiKey ?? "";
+		const style = config.api ?? "openai-completions";
+
+		const action = await ctx.ui.select(tr`管理模型：${providerId}（${defs.length} 个）`, [
+			tr("查看模型列表"),
+			tr("添加模型（向导）"),
+			tr("批量添加模型"),
+			tr("删除模型（可多选）"),
+			tr("批量设置思考强度"),
+			tr("返回"),
+		]);
+		if (!action || action === tr("返回")) return;
+
+		if (action === tr("查看模型列表")) {
+			if (defs.length === 0) {
+				ctx.ui.notify(tr("该服务商还没有模型"), "info");
+			} else {
+				const lines = defs.map((m) => {
+					const levels = Object.keys(m.thinkingLevelMap ?? {}).filter(
+						(l) => m.thinkingLevelMap?.[l as ThinkingLevel] !== null,
+					);
+					return `${m.id} — ${m.name} · ${m.contextWindow} tokens · 思考:${levels.join("/") || "默认"}`;
+				});
+				const choice = await ctx.ui.select(tr("模型列表（只读）"), lines);
+				void choice; // read-only; any key returns to menu
+			}
+			continue;
+		}
+
+		if (action === tr("添加模型（向导）")) {
+			// Reuse the single-model wizard but scoped to this provider.
+			await addSingleModelToProvider(pi, ctx, providerId, config);
+			continue;
+		}
+
+		if (action === tr("批量添加模型")) {
+			if (!baseUrl) {
+				ctx.ui.notify(tr("该服务商没有 Base URL，无法解析模型列表"), "warning");
+				continue;
+			}
+			let catalogue: DiscoveredModel[] = [];
+			try {
+				ctx.ui.setWorkingMessage(tr("解析模型列表…"));
+				catalogue = await fetchModelCatalogue(baseUrl, apiKeyRef, ctx.signal);
+				ctx.ui.setWorkingMessage();
+				ctx.ui.notify(tr`解析到 ${catalogue.length} 个模型`, "info");
+			} catch (error) {
+				ctx.ui.setWorkingMessage();
+				ctx.ui.notify(tr`解析模型列表失败：${error instanceof Error ? error.message : String(error)}`, "warning");
+				continue;
+			}
+			if (catalogue.length === 0) continue;
+			await batchAddModels(pi, ctx, providerId, baseUrl, apiKeyRef, style, catalogue);
+			continue;
+		}
+
+		if (action === tr("删除模型（可多选）")) {
+			if (defs.length === 0) {
+				ctx.ui.notify(tr("该服务商还没有模型"), "info");
+				continue;
+			}
+			const picked = await multiSelect(
+				ctx,
+				tr("删除：选择模型"),
+				defs.map((m) => m.id),
+			);
+			if (!picked || picked.length === 0) continue;
+			const ok = await ctx.ui.confirm(
+				tr("确认删除"),
+				tr`将删除 ${picked.length} 个模型（不会删除服务商本身），确定吗？`,
+			);
+			if (!ok) continue;
+			config.models = defs.filter((m) => !picked.includes(m.id));
+			persistProvider(pi, providerId, config);
+			const settings = readJson(settingsPath());
+			const levels = (settings.modelThinkingLevels ?? {}) as Record<string, string>;
+			for (const id of picked) delete levels[`${providerId}/${id}`];
+			settings.modelThinkingLevels = levels;
+			writeJson(settingsPath(), settings);
+			ctx.ui.notify(tr`已删除 ${picked.length} 个模型`, "info");
+			continue;
+		}
+
+		if (action === tr("批量设置思考强度")) {
+			if (defs.length === 0) {
+				ctx.ui.notify(tr("该服务商还没有模型"), "info");
+				continue;
+			}
+			const picked = await multiSelect(
+				ctx,
+				tr("批量思考强度：选择模型"),
+				defs.map((m) => m.id),
+			);
+			if (!picked || picked.length === 0) continue;
+			const levelChoice = await ctx.ui.select(tr("设置这些模型支持的思考强度"), [...THINKING_LEVELS]);
+			if (!levelChoice) continue;
+			const level = levelChoice as ThinkingLevel;
+			for (const m of defs) {
+				if (!picked.includes(m.id)) continue;
+				m.reasoning = level !== "off";
+				if (level === "off") m.thinkingLevelMap = undefined;
+				else m.thinkingLevelMap = { [level]: level };
+			}
+			persistProvider(pi, providerId, config);
+			const settings = readJson(settingsPath());
+			const levels = (settings.modelThinkingLevels ?? {}) as Record<string, string>;
+			for (const id of picked) levels[`${providerId}/${id}`] = level;
+			settings.modelThinkingLevels = levels;
+			writeJson(settingsPath(), settings);
+			ctx.ui.notify(tr`已将 ${picked.length} 个模型的思考强度设为 ${level}`, "info");
+		}
+	}
+}
+
+/** Single-model add, scoped to an existing provider (lighter than full runWizard). */
+async function addSingleModelToProvider(
+	pi: ExtensionAPI,
+	ctx: ExtensionContext,
+	providerId: string,
+	config: ProviderConfig,
+): Promise<void> {
+	const baseUrl = config.baseUrl ?? "";
+	const apiKeyRef = config.apiKey ?? "";
+	const style = config.api ?? "openai-completions";
+	let discovered: DiscoveredModel[] = [];
+	if (baseUrl) {
+		try {
+			ctx.ui.setWorkingMessage(tr("解析模型列表…"));
+			discovered = await fetchModelCatalogue(baseUrl, apiKeyRef, ctx.signal);
+			ctx.ui.setWorkingMessage();
+		} catch (error) {
+			ctx.ui.setWorkingMessage();
+			ctx.ui.notify(tr`解析模型列表失败：${error instanceof Error ? error.message : String(error)}`, "warning");
+		}
+	}
+	const choices = [...discovered.map((m) => m.id), tr("✎ 手动输入 model ID")];
+	const picked = await ctx.ui.select(tr("选择模型"), choices);
+	if (!picked) return;
+	const modelId =
+		picked === tr("✎ 手动输入 model ID")
+			? ((await ctx.ui.input(tr("4/7 输入 model ID"), tr("例如 gpt-4o"))) ?? "").trim()
+			: picked;
+	if (!modelId) return;
+	const name = ((await ctx.ui.input(tr("5/7 显示名称 (可选，回车跳过)"), modelId)) ?? "").trim() || modelId;
+	const meta = discovered.find((m) => m.id === modelId);
+	const contextChoice = await ctx.ui.select(tr("7/7 上下文窗口"), [
+		...(meta?.contextWindow ? [tr`✓ 自动检测 ${meta.contextWindow} tokens`] : []),
+		...CONTEXT_WINDOWS.map((c) => c.label),
+		tr("✎ 手动输入"),
+	]);
+	if (!contextChoice) return;
+	const contextWindow =
+		meta?.contextWindow && contextChoice === tr`✓ 自动检测 ${meta.contextWindow} tokens`
+			? meta.contextWindow
+			: contextChoice === tr("✎ 手动输入")
+				? Number.parseInt((await ctx.ui.input(tr("输入上下文窗口 tokens"), tr("例如 128000"))) ?? "", 10) || 128_000
+				: (CONTEXT_WINDOWS.find((c) => c.label === contextChoice)?.tokens ?? 128_000);
+	const levelChoice = await ctx.ui.select(tr("7/7 推理思考强度 (默认)"), [...THINKING_LEVELS]);
+	if (!levelChoice) return;
+	const level = levelChoice as ThinkingLevel;
+	const maxInput = await ctx.ui.input(
+		meta?.maxTokens
+			? tr`7/7 最大输出 tokens (检测值 ${meta.maxTokens}，回车采用)`
+			: tr("7/7 最大输出 tokens (回车=16384)"),
+		String(meta?.maxTokens ?? 16384),
+	);
+	const maxTokens = Number.parseInt(maxInput ?? "", 10) || meta?.maxTokens || 16384;
+
+	const def: ModelDefinition = {
+		id: modelId,
+		name,
+		api: style,
+		reasoning: level !== "off",
+		input: ["text"],
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		contextWindow,
+		maxTokens,
+		...(level !== "off" ? { thinkingLevelMap: { [level]: level } } : {}),
+	};
+	config.models = [...(config.models ?? []).filter((m) => m.id !== modelId), def];
+	persistProvider(pi, providerId, config, ({ signal }) =>
+		fetchModelCatalogue(baseUrl, apiKeyRef, signal).then((rows) =>
+			rows.map((m) => ({
+				id: m.id,
+				name: m.id,
+				reasoning: level !== "off",
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: m.contextWindow ?? contextWindow,
+				maxTokens: m.maxTokens ?? maxTokens,
+			})),
+		),
+	);
+	const settings = readJson(settingsPath());
+	const levels = (settings.modelThinkingLevels ?? {}) as Record<string, string>;
+	levels[`${providerId}/${modelId}`] = level;
+	settings.modelThinkingLevels = levels;
+	writeJson(settingsPath(), settings);
+	ctx.ui.notify(tr`已添加模型 ${modelId} 到 ${providerId}`, "info");
+}
+
+// ---------------------------------------------------------------------------
 // Loop guard
 // ---------------------------------------------------------------------------
 
@@ -804,9 +1195,20 @@ export default function (pi: ExtensionAPI): void {
 		},
 	});
 
+	pi.registerCommand("manage-models", {
+		description: tr("Wizard-based model manager (add / batch add / delete / batch thinking levels)"),
+		handler: async (args, ctx) => {
+			void args;
+			await runModelManager(pi, ctx);
+		},
+	});
+
 	installLoopGuard(pi);
 
 	pi.on("session_start", async (_event, ctx) => {
-		ctx.ui.setStatus("qoder-wizard", tr("qoder-wizard: /setup-provider 配置服务商 · loop-guard 已启用"));
+		ctx.ui.setStatus(
+			"qoder-wizard",
+			tr("qoder-wizard: /setup-provider 配置 · /manage-models 管理模型 · loop-guard 已启用"),
+		);
 	});
 }
