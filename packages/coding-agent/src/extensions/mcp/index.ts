@@ -236,15 +236,17 @@ function describeState(server: McpServer, withError = true): string {
 	if (!connection) return "starting";
 	switch (connection.state) {
 		case "needs-auth":
-			return "needs sign-in";
+			return t("needs sign-in");
 		case "failed":
-			return withError ? `failed: ${firstLine(connection.error ?? "unknown error")}` : "failed";
+			return withError ? t`failed: ${firstLine(connection.error ?? t("unknown error"))}` : t("failed");
 		case "connected": {
 			const { tools, hasResources } = connection;
-			return `connected · ${tools.length} tool${tools.length === 1 ? "" : "s"}${hasResources ? " · resources" : ""}`;
+			const toolLabel = tools.length === 1 ? t("tool") : t("tools");
+			const base = t`connected · ${tools.length} ${toolLabel}`;
+			return hasResources ? `${base} · ${t("resources")}` : base;
 		}
 		case "connecting":
-			return "connecting…";
+			return t("connecting…");
 		default:
 			return connection.state;
 	}
@@ -787,23 +789,25 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 		// ---------------------------------------------------------------------------------------
 
 		const notices = () => [
-			...configErrors.map((error) => `config: ${error}`),
-			...overridden.map((line) => `overridden: ${line}`),
+			...configErrors.map((error) => t`config: ${error}`),
+			...overridden.map((line) => t`overridden: ${line}`),
 		];
 
 		const serversMenu = (): McpMenu => ({
-			title: "MCP servers",
+			title: t("MCP servers"),
 			error: notices().join("\n") || undefined,
 			items: [...servers]
 				.sort((a, b) => attentionRank(a) - attentionRank(b) || a.entry.name.localeCompare(b.entry.name))
 				.map((server) => ({
 					value: server.entry.name,
 					label: server.entry.name,
-					description: `${describeState(server)} · ${exposureOf(server.entry)} · ${server.entry.override ? "global, project override" : (server.entry.scope ?? server.entry.source)}`,
+					description: `${describeState(server)} · ${exposureOf(server.entry)} · ${
+						server.entry.override ? t("global, project override") : (server.entry.scope ?? server.entry.source)
+					}`,
 				})),
-			empty: `No MCP servers configured. Add them to ${resolve(getAgentDir(), "mcp.json")} or .pi/mcp.json.`,
-			confirmLabel: "manage",
-			cancelLabel: "close",
+			empty: t`No MCP servers configured. Add them to ${resolve(getAgentDir(), "mcp.json")} or .pi/mcp.json.`,
+			confirmLabel: t("manage"),
+			cancelLabel: t("close"),
 		});
 
 		const serverMenu = (name: string): McpMenu => {
@@ -812,65 +816,81 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 				return {
 					title: name,
 					items: [],
-					empty: "This server is no longer configured.",
+					empty: t("This server is no longer configured."),
 					confirmLabel: "",
-					cancelLabel: "back",
+					cancelLabel: t("back"),
 				};
 			}
 			const { entry, connection } = server;
 			const saved =
 				entry.scope === "extension"
-					? "for this session"
+					? t("for this session")
 					: entry.override
-						? "saved to the project mcp.json"
+						? t("saved to the project mcp.json")
 						: entry.scope
-							? `saved to the ${entry.scope} mcp.json`
-							: "saved to mcp.json";
+							? t`saved to the ${entry.scope} mcp.json`
+							: t("saved to mcp.json");
 			// Global servers without an override can be turned on or off for the trusted project alone.
 			const inProject = entry.scope === "global" && !entry.override && projectConfig !== undefined;
-			const inProjectSaved = "saved to the project mcp.json";
+			const inProjectSaved = t("saved to the project mcp.json");
 			const items: SelectItem[] = [];
 			if (!isEnabled(server)) {
-				items.push({ value: "enable", label: "Enable", description: saved });
+				items.push({ value: "enable", label: t("Enable"), description: saved });
 				if (inProject) {
-					items.push({ value: "enable-project", label: "Enable in this project", description: inProjectSaved });
+					items.push({
+						value: "enable-project",
+						label: t("Enable in this project"),
+						description: inProjectSaved,
+					});
 				}
 			} else {
 				const state = connection?.state;
 				if (state === "needs-auth")
-					items.push({ value: "signin", label: "Sign in", description: "opens the browser" });
+					items.push({ value: "signin", label: t("Sign in"), description: t("opens the browser") });
 				if (state === "connected" && connection) {
-					items.push({ value: "tools", label: "Tools", description: `${connection.tools.length} offered` });
+					items.push({
+						value: "tools",
+						label: t("Tools"),
+						description: t`${connection.tools.length} offered`,
+					});
 				}
 				if (state === "failed" || state === "disconnected" || state === "connected" || state === "needs-auth") {
-					items.push({ value: "reconnect", label: "Reconnect" });
+					items.push({ value: "reconnect", label: t("Reconnect") });
 				}
 				if (state === "connected" && connection?.oauthUrl) {
-					items.push({ value: "signout", label: "Sign out", description: "deletes the stored credentials" });
+					items.push({
+						value: "signout",
+						label: t("Sign out"),
+						description: t("deletes the stored credentials"),
+					});
 				}
-				items.push({ value: "exposure", label: "Exposure", description: exposureOf(entry) });
-				items.push({ value: "disable", label: "Disable", description: saved });
+				items.push({ value: "exposure", label: t("Exposure"), description: exposureOf(entry) });
+				items.push({ value: "disable", label: t("Disable"), description: saved });
 				if (inProject) {
-					items.push({ value: "disable-project", label: "Disable in this project", description: inProjectSaved });
+					items.push({
+						value: "disable-project",
+						label: t("Disable in this project"),
+						description: inProjectSaved,
+					});
 				}
 			}
 			const details = [
 				describeTransport(entry),
 				`${entry.scope ?? "config"}: ${entry.source}`,
-				...(entry.override ? [`project override: ${entry.override}`] : []),
-				`State: ${describeState(server, false)}`,
+				...(entry.override ? [t`project override: ${entry.override}`] : []),
+				t`State: ${describeState(server, false)}`,
 			];
 			const error = [server.message, connection?.state === "connected" ? undefined : connection?.error]
 				.filter((line): line is string => line !== undefined)
 				.join("\n");
 			return {
-				title: `MCP server ${name}`,
+				title: t`MCP server ${name}`,
 				details: details.join("\n"),
 				error: error || undefined,
 				items,
 				selected: items[0]?.value,
-				confirmLabel: "select",
-				cancelLabel: "back",
+				confirmLabel: t("select"),
+				cancelLabel: t("back"),
 			};
 		};
 
@@ -878,8 +898,10 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 			const exposure = exposureOf(server.entry);
 			const overridden = Object.keys(server.entry.config.toolExposure ?? {}).length > 0;
 			await ui.menu(() => ({
-				title: `Tools of ${server.entry.name}`,
-				details: `Exposure ${exposure}: ${exposure === "hidden" ? "unreachable" : EXPOSURE_DESCRIPTIONS[exposure]}${overridden ? "\nSome tools override it with toolExposure." : ""}`,
+				title: t`Tools of ${server.entry.name}`,
+				details: `${t("Exposure")} ${exposure}: ${
+					exposure === "hidden" ? t("unreachable") : EXPOSURE_DESCRIPTIONS[exposure]
+				}${overridden ? `\n${t("Some tools override it with toolExposure.")}` : ""}`,
 				items: (server.connection?.tools ?? []).map((tool) => {
 					const toolExposure = getMcpToolExposure(server.entry.config, tool.name);
 					const description = firstLine(tool.description ?? "");

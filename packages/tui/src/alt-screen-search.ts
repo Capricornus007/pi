@@ -195,11 +195,7 @@ export function getAltScreenSearchMatchKey(match: AltScreenSearchMatch): string 
 }
 
 export class AltScreenSearchComponent implements Component, Focusable {
-	private readonly input = new Input({
-		prompt: " ",
-		placeholder: "Find in transcript",
-		placeholderStyle: (text) => `\x1b[2m${text}\x1b[22m`,
-	});
+	private readonly input: Input;
 	private readonly onQueryChange: (query: string) => void;
 	private readonly navigationButtonStyle: (text: string, hovered: boolean) => string;
 	private resultCount = 0;
@@ -214,9 +210,15 @@ export class AltScreenSearchComponent implements Component, Focusable {
 	constructor(
 		onQueryChange: (query: string) => void,
 		navigationButtonStyle: (text: string, hovered: boolean) => string = (text) => text,
+		translate: (text: string) => string = (text) => text,
 	) {
 		this.onQueryChange = onQueryChange;
 		this.navigationButtonStyle = navigationButtonStyle;
+		this.input = new Input({
+			prompt: " ",
+			placeholder: translate("Find in transcript"),
+			placeholderStyle: (text) => `\x1b[2m${text}\x1b[22m`,
+		});
 	}
 
 	get focused(): boolean {

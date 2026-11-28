@@ -86,7 +86,7 @@ export class McpManagerView implements McpUi, Component, Focusable {
 		this.tui = tui;
 		this.theme = theme;
 		this.keybindings = keybindings;
-		this.content = frame(theme, "MCP servers", [new Text(theme.fg("muted", "Loading…"), 1, 1)]);
+		this.content = frame(theme, t("MCP servers"), [new Text(theme.fg("muted", t("Loading…")), 1, 1)]);
 	}
 
 	get focused(): boolean {

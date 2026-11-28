@@ -54,16 +54,19 @@ const CONTEXT_WINDOWS = [
 	{ tokens: 1_000_000, label: "1M" },
 ] as const;
 
-const PRESET_PROVIDERS = [
-	{ id: "openai", label: "OpenAI", api: "openai-completions" },
-	{ id: "anthropic", label: "Anthropic", api: "anthropic-messages" },
-	{ id: "google", label: "Google Gemini", api: "google-generative-ai" },
-	{ id: "deepseek", label: "DeepSeek", api: "openai-completions" },
-	{ id: "openrouter", label: "OpenRouter", api: "openai-completions" },
-	{ id: "groq", label: "Groq", api: "openai-completions" },
-	{ id: "ollama", label: "Ollama (local)", api: "openai-completions" },
-	{ id: "custom", label: "Custom URL ...", api: "openai-completions" },
-] as const;
+// Built lazily so tr() runs after the locale is known, never at module load.
+function presetProviders() {
+	return [
+		{ id: "openai", label: "OpenAI", api: "openai-completions" },
+		{ id: "anthropic", label: "Anthropic", api: "anthropic-messages" },
+		{ id: "google", label: "Google Gemini", api: "google-generative-ai" },
+		{ id: "deepseek", label: "DeepSeek", api: "openai-completions" },
+		{ id: "openrouter", label: "OpenRouter", api: "openai-completions" },
+		{ id: "groq", label: "Groq", api: "openai-completions" },
+		{ id: "ollama", label: tr("Ollama（本机）"), api: "openai-completions" },
+		{ id: "custom", label: tr("自定义 URL ..."), api: "openai-completions" },
+	] as const;
+}
 
 // ---------------------------------------------------------------------------
 // Config paths / helpers
@@ -237,17 +240,18 @@ async function checkModel(
 
 async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void> {
 	if (!ctx.hasUI) {
-		ctx.ui.notify("setup-provider requires an interactive terminal", "warning");
+		ctx.ui.notify(tr("需要交互式终端"), "warning");
 		return;
 	}
 
 	// Step 1 — provider (Qoder step 1)
+	const providerOptions = presetProviders();
 	const providerChoice = await ctx.ui.select(
 		tr("1/8 选择服务商 / Custom URL"),
-		PRESET_PROVIDERS.map((p) => p.label),
+		providerOptions.map((p) => p.label),
 	);
 	if (!providerChoice) return;
-	const provider = PRESET_PROVIDERS.find((p) => p.label === providerChoice);
+	const provider = providerOptions.find((p) => p.label === providerChoice);
 	if (!provider) return;
 
 	// Step 2 — base URL (Qoder step 3)
@@ -257,7 +261,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 			const value = await ctx.ui.input(tr("3/8 输入 Base URL (http/https)"), "https://api.example.com/v1");
 			if (!value) return;
 			if (!URL_RE.test(value.trim())) {
-				ctx.ui.notify("URL must start with http:// or https://", "warning");
+				ctx.ui.notify(tr("URL 必须以 http:// 或 https:// 开头"), "warning");
 				continue;
 			}
 			baseUrl = value.trim();

@@ -197,6 +197,8 @@ export interface TuiAltScreenOptions {
 	 * via an OSC 52 write.
 	 */
 	copySelection?: (text: string) => Promise<boolean | string>;
+	/** Translator for built-in UI labels (e.g. the transcript search placeholder). */
+	translate?: (text: string) => string;
 }
 
 // Terminals that forward the right-click to mouse-tracking apps and also paste
@@ -261,6 +263,7 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
 	private readonly onRightClickPaste?: () => void;
 	private copyOnSelect: boolean;
 	private readonly copySelection?: (text: string) => Promise<boolean | string>;
+	private readonly translate: (text: string) => string;
 
 	constructor(
 		terminal: Terminal,
@@ -283,6 +286,7 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
 		this.searchMatchStyle = options.searchMatchStyle ?? ((text) => `\x1b[4m${text}\x1b[24m`);
 		this.searchCurrentMatchStyle = options.searchCurrentMatchStyle ?? ((text) => `\x1b[1;7m${text}\x1b[22;27m`);
 		this.searchNavigationButtonStyle = options.searchNavigationButtonStyle ?? ((text) => text);
+		this.translate = options.translate ?? ((text) => text);
 		this.scrollToEndIndicator = options.scrollToEndIndicator;
 		this.openUrl = options.openUrl;
 		this.onRightClickPaste = options.onRightClickPaste;
@@ -546,6 +550,7 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
 		const component = new AltScreenSearchComponent(
 			(query) => this.updateSearchQuery(query),
 			this.searchNavigationButtonStyle,
+			this.translate,
 		);
 		const search: ActiveSearch = {
 			component,

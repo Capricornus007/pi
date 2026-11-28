@@ -111,6 +111,10 @@ const dict: Record<Locale, Dict> = {
 			"[loop-guard] ${} 相同呼叫已重複 ${} 次 (相同結果 ${} 次)，已阻止。請換一種做法。",
 		"[loop-guard] ${} 连续 ${} 次相同调用（相同结果 ${} 次），注意避免无意义循环":
 			"[loop-guard] ${} 連續 ${} 次相同呼叫 (相同結果 ${} 次)，注意避免無意義迴圈",
+		需要交互式终端: "setup-provider 需要互動式終端機",
+		"URL 必须以 http:// 或 https:// 开头": "URL 必須以 http:// 或 https:// 開頭",
+		"自定义 URL ...": "自訂 URL ...",
+		"Ollama（本机）": "Ollama (本機)",
 	},
 	en: {
 		"1/8 选择服务商 / Custom URL": "1/8 Select provider / Custom URL",
@@ -191,6 +195,10 @@ const dict: Record<Locale, Dict> = {
 			"[loop-guard] ${} identical call repeated ${} times (same result ${} times); blocked. Try a different approach.",
 		"[loop-guard] ${} 连续 ${} 次相同调用（相同结果 ${} 次），注意避免无意义循环":
 			"[loop-guard] ${} ${} consecutive identical calls (same result ${} times); avoid a meaningless loop",
+		需要交互式终端: "setup-provider requires an interactive terminal",
+		"URL 必须以 http:// 或 https:// 开头": "URL must start with http:// or https://",
+		"自定义 URL ...": "Custom URL ...",
+		"Ollama（本机）": "Ollama (local)",
 	},
 };
 

@@ -1190,7 +1190,7 @@ export class InteractiveMode {
 					hint("app.message.followUp", t("to queue follow-up")),
 					hint("app.message.dequeue", t("to edit all queued messages")),
 					hint("app.clipboard.pasteImage", t("to paste files on macOS, images, or text")),
-					rawKeyHint("drop files", t("to attach")),
+					rawKeyHint(t("drop files"), t("to attach")),
 				].join("\n");
 			const compactInstructions = () =>
 				[
@@ -4855,7 +4855,7 @@ export class InteractiveMode {
 				}
 			}
 		}
-		this.showStatus(t`Tool output: ${expanded ? "expanded" : "collapsed"}`);
+		this.showStatus(t`Tool output: ${expanded ? t("expanded") : t("collapsed")}`);
 	}
 
 	/** Update rendered assistant messages without rebuilding live tool components. */
