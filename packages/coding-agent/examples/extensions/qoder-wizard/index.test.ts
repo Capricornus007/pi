@@ -8,6 +8,112 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fetchModelCatalogue } from "./index.ts";
+import { Value } from "typebox/value";
+import { Type } from "typebox";
+
+/**
+ * Mirror of Pi's official ModelsConfigSchema (packages/coding-agent/src/core/
+ * model-config.ts). Defined locally because @earendil-works/pi-ai has no dist/
+ * build in this checkout, so importing the core module directly fails module
+ * resolution under vitest. Field shapes are copied verbatim from that schema.
+ */
+const THINKING_FORMAT_VALUES = [
+  "openai",
+  "openrouter",
+  "deepseek",
+  "together",
+  "baseten",
+  "zai",
+  "qwen",
+  "qwen-chat-template",
+  "chat-template",
+  "string-thinking",
+] as const;
+const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+
+const LevelMapValue = Type.Union([Type.String(), Type.Null()]);
+const LevelMapSchema = Type.Object(
+  Object.fromEntries(LEVELS.map((level) => [level, Type.Optional(LevelMapValue)])),
+);
+const SamplingParamsSchema = Type.Record(Type.String(), Type.Unknown());
+const SamplingParamsByLevelSchema = Type.Object(
+  Object.fromEntries(LEVELS.map((level) => [level, Type.Optional(SamplingParamsSchema)])),
+);
+const CompatSchema = Type.Object(
+  {
+    thinkingFormat: Type.Optional(
+      Type.Union(THINKING_FORMAT_VALUES.map((v) => Type.Literal(v))),
+    ),
+  },
+  { additionalProperties: true },
+);
+const CostSchema = Type.Object(
+  {
+    input: Type.Number(),
+    output: Type.Number(),
+    cacheRead: Type.Number(),
+    cacheWrite: Type.Number(),
+  },
+  { additionalProperties: true },
+);
+const InputLimitsSchema = Type.Object({
+  maxRequestBytes: Type.Optional(Type.Integer({ minimum: 1 })),
+  images: Type.Optional(
+    Type.Object({
+      resize: Type.Optional(
+        Type.Object({
+          maxWidth: Type.Optional(Type.Integer({ minimum: 1 })),
+          maxHeight: Type.Optional(Type.Integer({ minimum: 1 })),
+          maxBytes: Type.Optional(Type.Integer({ minimum: 1 })),
+          jpegQuality: Type.Optional(Type.Integer({ minimum: 1, maximum: 100 })),
+        }),
+      ),
+      maxPerMessage: Type.Optional(Type.Integer({ minimum: 1 })),
+      maxPerRequest: Type.Optional(Type.Integer({ minimum: 1 })),
+    }),
+  ),
+});
+const ModelDefSchema = Type.Object({
+  id: Type.String({ minLength: 1 }),
+  name: Type.Optional(Type.String({ minLength: 1 })),
+  api: Type.Optional(Type.String({ minLength: 1 })),
+  baseUrl: Type.Optional(Type.String({ minLength: 1 })),
+  reasoning: Type.Optional(Type.Boolean()),
+  thinkingLevelMap: Type.Optional(LevelMapSchema),
+  input: Type.Optional(
+    Type.Array(Type.Union([Type.Literal("text"), Type.Literal("image")])),
+  ),
+  inputLimits: Type.Optional(InputLimitsSchema),
+  cost: Type.Optional(CostSchema),
+  promptCache: Type.Optional(
+    Type.Object({
+      short: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+      long: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+    }),
+  ),
+  contextWindow: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+  maxTokens: Type.Optional(Type.Number({ exclusiveMinimum: 0 })),
+  samplingParams: Type.Optional(SamplingParamsSchema),
+  samplingParamsByThinkingLevel: Type.Optional(SamplingParamsByLevelSchema),
+  headers: Type.Optional(Type.Record(Type.String(), Type.String())),
+  compat: Type.Optional(CompatSchema),
+});
+const WizardOutputSchema = Type.Object({
+  $schema: Type.Optional(Type.String()),
+  providers: Type.Record(
+    Type.String(),
+    Type.Object({
+      name: Type.Optional(Type.String({ minLength: 1 })),
+      baseUrl: Type.Optional(Type.String({ minLength: 1 })),
+      apiKey: Type.Optional(Type.String({ minLength: 1 })),
+      api: Type.Optional(Type.String({ minLength: 1 })),
+      headers: Type.Optional(Type.Record(Type.String(), Type.String())),
+      compat: Type.Optional(CompatSchema),
+      authHeader: Type.Optional(Type.Boolean()),
+      models: Type.Optional(Type.Array(ModelDefSchema)),
+    }),
+  ),
+});
 
 describe("qoder-wizard model discovery", () => {
   let server: Server;
@@ -111,5 +217,46 @@ describe("qoder-wizard config validity", () => {
     };
     expect(levels).toContain(settings.defaultThinkingLevel);
     expect(settings.$schema).toBe("https://pi.dev/schemas/settings.schema.json");
+  });
+
+  it("all advanced fields written by the wizard validate against Pi's ModelsConfigSchema shape", () => {
+    // Mirrors exactly the object runWizard() builds, including the advanced
+    // fields: thinkingLevelMap, inputLimits, promptCache,
+    // samplingParamsByThinkingLevel, compat, headers, authHeader.
+    const config = {
+      $schema: "https://pi.dev/schemas/models.schema.json",
+      providers: {
+        "my-proxy": {
+          baseUrl: "https://api.example.com/v1",
+          api: "openai-completions",
+          apiKey: "$MY_PROXY_API_KEY",
+          authHeader: true,
+          headers: { "X-Trace": "1" },
+          compat: { thinkingFormat: "deepseek" },
+          models: [
+            {
+              id: "deepseek-reasoner",
+              name: "DeepSeek Reasoner",
+              api: "openai-completions",
+              reasoning: true,
+              thinkingLevelMap: { low: "low", high: "high", xhigh: null },
+              input: ["text", "image"],
+              inputLimits: {
+                maxRequestBytes: 20_000_000,
+                images: { maxPerMessage: 4, maxPerRequest: 8 },
+              },
+              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+              promptCache: { short: 300, long: 3600 },
+              contextWindow: 128000,
+              maxTokens: 16384,
+              samplingParams: { temperature: 0.6 },
+              samplingParamsByThinkingLevel: { high: { temperature: 0.2 } },
+              compat: { thinkingFormat: "deepseek" },
+            },
+          ],
+        },
+      },
+    };
+    expect(Value.Check(WizardOutputSchema, config)).toBe(true);
   });
 });

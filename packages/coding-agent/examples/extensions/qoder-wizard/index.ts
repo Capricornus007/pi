@@ -107,21 +107,62 @@ function writeJson(path: string, value: unknown): void {
   writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
+type ThinkingFormat =
+  | "openai"
+  | "openrouter"
+  | "deepseek"
+  | "together"
+  | "baseten"
+  | "zai"
+  | "qwen"
+  | "qwen-chat-template"
+  | "chat-template"
+  | "string-thinking";
+
 interface ModelDefinition {
   id: string;
   name: string;
   api?: string;
+  baseUrl?: string;
   reasoning: boolean;
+  thinkingLevelMap?: Partial<Record<ThinkingLevel, string | null>>;
   input: ("text" | "image")[];
-  cost: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  inputLimits?: {
+    maxRequestBytes?: number;
+    images?: {
+      resize?: {
+        maxWidth?: number;
+        maxHeight?: number;
+        maxBytes?: number;
+        jpegQuality?: number;
+      };
+      maxPerMessage?: number;
+      maxPerRequest?: number;
+    };
+  };
+  cost: {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+  };
+  promptCache?: { short?: number; long?: number };
   contextWindow: number;
   maxTokens: number;
+  samplingParams?: Record<string, unknown>;
+  samplingParamsByThinkingLevel?: Partial<Record<ThinkingLevel, Record<string, unknown>>>;
+  headers?: Record<string, string>;
+  compat?: { thinkingFormat?: ThinkingFormat; [key: string]: unknown };
 }
 
 interface ProviderConfig {
+  name?: string;
   baseUrl?: string;
   api?: string;
   apiKey?: string;
+  authHeader?: boolean;
+  headers?: Record<string, string>;
+  compat?: { thinkingFormat?: ThinkingFormat; [key: string]: unknown };
   models?: ModelDefinition[];
 }
 
@@ -356,6 +397,167 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
   );
   const maxTokens = Number.parseInt(maxTokensInput ?? "16384", 10) || 16384;
 
+  // ---- Advanced options (Pi supports far more than Qoder's 9 steps) ----
+  const advanced = await ctx.ui.confirm(
+    "高级配置（thinkingFormat / 请求头 / 价格 / 采样参数 …）",
+    "国内中转常需设置 thinkingFormat，否则思考强度不生效。要逐项配置吗？",
+  );
+
+  let thinkingFormat: ThinkingFormat | undefined;
+  let inputModalities: ("text" | "image")[] = ["text"];
+  let cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+  let extraHeaders: Record<string, string> | undefined;
+  let authHeader: boolean | undefined;
+  let samplingParams: Record<string, unknown> | undefined;
+  let samplingParamsByThinkingLevel:
+    | Partial<Record<ThinkingLevel, Record<string, unknown>>>
+    | undefined;
+  let thinkingLevelMap: Partial<Record<ThinkingLevel, string | null>> | undefined;
+  let inputLimits: ModelDefinition["inputLimits"];
+  let promptCache: { short?: number; long?: number } | undefined;
+
+  if (advanced) {
+    // thinkingFormat — critical for OpenAI-compatible gateways with reasoning
+    const formatChoice = await ctx.ui.select(
+      "thinking 格式（api.openai.com 可留默认自动检测）",
+      [
+        "默认（Pi 按 URL 自动检测）",
+        "openai — reasoning_effort",
+        "deepseek — thinking.type + reasoning_effort",
+        "qwen — enable_thinking",
+        "qwen-chat-template — chat_template_kwargs",
+        "zai — thinking.type",
+        "openrouter — reasoning.effort",
+        "together — reasoning.enabled",
+        "baseten — chat_template_args",
+        "chat-template — chat_template_kwargs",
+        "string-thinking — 顶层 thinking",
+      ],
+    );
+    if (!formatChoice) return;
+    const formatId = formatChoice.split(" — ")[0];
+    if (formatId !== "默认（Pi 按 URL 自动检测）") {
+      thinkingFormat = formatId as ThinkingFormat;
+    }
+
+    // input modalities
+    const vision = await ctx.ui.confirm("模型是否支持图片输入？", "text+image / 仅 text");
+    inputModalities = vision ? ["text", "image"] : ["text"];
+
+    // API key auth style
+    authHeader = await ctx.ui.confirm(
+      "API key 用 Authorization: Bearer 发送？",
+      "大多数 OpenAI 兼容端点是；某些网关需要关掉。",
+    );
+
+    // extra headers
+    const headerInput = await ctx.ui.input(
+      "额外请求头（格式 K:V,K:V，回车跳过）",
+      "例如 X-Trace:1,Authorization:Bearer xxx",
+    );
+    if (headerInput?.trim()) {
+      extraHeaders = {};
+      for (const pair of headerInput.split(",")) {
+        const idx = pair.indexOf(":");
+        if (idx > 0) {
+          extraHeaders[pair.slice(0, idx).trim()] = pair.slice(idx + 1).trim();
+        }
+      }
+    }
+
+    // cost (USD per million tokens)
+    const costInput = await ctx.ui.input(
+      "价格 input/output/cacheRead/cacheWrite（USD/百万token，回车=全0）",
+      "0,0,0,0",
+    );
+    const costParts = (costInput ?? "0,0,0,0").split(",").map((s) => Number(s.trim()) || 0);
+    cost = {
+      input: costParts[0] ?? 0,
+      output: costParts[1] ?? 0,
+      cacheRead: costParts[2] ?? 0,
+      cacheWrite: costParts[3] ?? 0,
+    };
+
+    // sampling params
+    const tempInput = await ctx.ui.input("temperature（回车跳过）", "留空=不发送");
+    const topPInput = await ctx.ui.input("top_p（回车跳过）", "留空=不发送");
+    samplingParams = {};
+    if (tempInput?.trim()) samplingParams.temperature = Number(tempInput.trim());
+    if (topPInput?.trim()) samplingParams.top_p = Number(topPInput.trim());
+    if (Object.keys(samplingParams).length === 0) samplingParams = undefined;
+
+    // prompt cache lifetime
+    const cacheInput = await ctx.ui.input(
+      "prompt cache 时长 short/long 秒（回车跳过）",
+      "例如 300,3600",
+    );
+    if (cacheInput?.trim()) {
+      const [short, long] = cacheInput.split(",").map((s) => Number(s.trim()));
+      promptCache = {};
+      if (Number.isFinite(short)) promptCache.short = short;
+      if (Number.isFinite(long)) promptCache.long = long;
+    }
+
+    // thinking level map — map Pi's levels to provider-specific values.
+    // "level:~" hides that level (schema allows null).
+    const tlmInput = await ctx.ui.input(
+      "思考級別映射（Pi級別:供應商值，逗號分隔；~ = 隱藏該級別；回車跳過）",
+      "例如 low:low,medium:medium,high:high,xhigh:~",
+    );
+    if (tlmInput?.trim()) {
+      thinkingLevelMap = {};
+      for (const pair of tlmInput.split(",")) {
+        const idx = pair.indexOf(":");
+        if (idx <= 0) continue;
+        const level = pair.slice(0, idx).trim() as ThinkingLevel;
+        if (!THINKING_LEVELS.includes(level)) continue;
+        const value = pair.slice(idx + 1).trim();
+        thinkingLevelMap[level] = value === "~" ? null : value;
+      }
+      if (Object.keys(thinkingLevelMap).length === 0) thinkingLevelMap = undefined;
+    }
+
+    // per-thinking-level sampling overrides (schema: samplingParamsByThinkingLevel)
+    const byLevelInput = await ctx.ui.input(
+      "各思考級別的 temperature 覆蓋（級別:數值，逗號分隔；回車跳過）",
+      "例如 low:0.8,high:0.2",
+    );
+    if (byLevelInput?.trim()) {
+      samplingParamsByThinkingLevel = {};
+      for (const pair of byLevelInput.split(",")) {
+        const idx = pair.indexOf(":");
+        if (idx <= 0) continue;
+        const level = pair.slice(0, idx).trim() as ThinkingLevel;
+        if (!THINKING_LEVELS.includes(level)) continue;
+        const temp = Number(pair.slice(idx + 1).trim());
+        if (Number.isFinite(temp)) {
+          samplingParamsByThinkingLevel[level] = { temperature: temp };
+        }
+      }
+      if (Object.keys(samplingParamsByThinkingLevel).length === 0) {
+        samplingParamsByThinkingLevel = undefined;
+      }
+    }
+
+    // input limits — only meaningful for vision models
+    if (vision) {
+      const maxBytesInput = await ctx.ui.input("單請求最大 bytes（回車跳過）", "例如 20000000");
+      const maxPerMsgInput = await ctx.ui.input("單訊息最大圖片數（回車跳過）", "例如 4");
+      const maxPerReqInput = await ctx.ui.input("單請求最大圖片數（回車跳過）", "例如 8");
+      type ImageLimits = NonNullable<NonNullable<ModelDefinition["inputLimits"]>["images"]>;
+      const images: ImageLimits = {};
+      const bytes = Number(maxBytesInput?.trim());
+      const perMsg = Number(maxPerMsgInput?.trim());
+      const perReq = Number(maxPerReqInput?.trim());
+      if (Number.isFinite(bytes) && bytes > 0) inputLimits = { maxRequestBytes: bytes };
+      if (Number.isFinite(perMsg) && perMsg > 0) images.maxPerMessage = perMsg;
+      if (Number.isFinite(perReq) && perReq > 0) images.maxPerRequest = perReq;
+      if (Object.keys(images).length > 0) {
+        inputLimits = { ...(inputLimits ?? {}), images };
+      }
+    }
+  }
+
   // checkModelOrThrow equivalent — only when we have a literal key to test with
   if (baseUrl && literalKey) {
     try {
@@ -378,18 +580,29 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
   const models = readJson(modelsPath());
   const providers = (models.providers ?? {}) as Record<string, ProviderConfig>;
 
+  const compat = thinkingFormat ? { thinkingFormat } : undefined;
   const config: ProviderConfig = {
+    name: displayName,
     baseUrl: baseUrl || undefined,
     api: style,
     apiKey: apiKeyRef,
+    authHeader,
+    headers: extraHeaders,
+    compat,
     models: [
       {
         id: modelId,
         name: displayName,
         api: style,
         reasoning: thinking !== "off",
-        input: ["text"],
-        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        thinkingLevelMap,
+        input: inputModalities,
+        inputLimits,
+        cost,
+        promptCache,
+        samplingParams,
+        samplingParamsByThinkingLevel,
+        compat,
         contextWindow:
           discoveredModel?.contextWindow ?? contextWindow,
         maxTokens: discoveredModel?.maxTokens ?? maxTokens,
@@ -407,6 +620,11 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
   settings.defaultProvider = provider.id;
   settings.defaultModel = `${provider.id}/${modelId}`;
   settings.defaultThinkingLevel = thinking;
+  // Per-model thinking level (exact provider/modelId key) — Pi reads this at startup.
+  const modelThinkingLevels =
+    (settings.modelThinkingLevels ?? {}) as Record<string, string>;
+  modelThinkingLevels[`${provider.id}/${modelId}`] = thinking;
+  settings.modelThinkingLevels = modelThinkingLevels;
   writeJson(settingsPath(), settings);
 
   // Register live so it takes effect without restart.
@@ -414,6 +632,12 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
     ...(baseUrl ? { baseUrl } : {}),
     apiKey: apiKeyRef,
     api: style,
+    authHeader,
+    headers: extraHeaders,
+    // Provider-level `compat` is not part of the extension registerProvider API.
+    // Pi merges provider compat down into each model (see provider-composer.ts
+    // mergeCompat); our models already carry `compat`, so live registration is
+    // equivalent. models.json still keeps provider-level compat for schema validity.
     models: config.models,
     ...(discovered.length > 0
       ? {
@@ -423,8 +647,14 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
               id: m.id,
               name: m.id,
               reasoning: thinking !== "off",
-              input: ["text"],
-              cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+              thinkingLevelMap,
+              input: inputModalities,
+              inputLimits,
+              cost,
+              promptCache,
+              samplingParams,
+              samplingParamsByThinkingLevel,
+              compat,
               contextWindow: m.contextWindow ?? contextWindow,
               maxTokens: m.maxTokens ?? maxTokens,
             }));
