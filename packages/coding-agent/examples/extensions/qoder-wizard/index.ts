@@ -170,9 +170,23 @@ interface DiscoveredModel {
 	maxTokens?: number;
 }
 
-export async function fetchModelCatalogue(baseUrl: string, signal?: AbortSignal): Promise<DiscoveredModel[]> {
+export async function fetchModelCatalogue(
+	baseUrl: string,
+	apiKey?: string,
+	signal?: AbortSignal,
+): Promise<DiscoveredModel[]> {
 	const url = `${baseUrl.replace(/\/+$/, "")}/models`;
-	const response = await fetch(url, { signal });
+	// Many gateways require auth even for the model list. Send the key when we
+	// have a literal one; env-var keys are resolved by Pi at request time, so for
+	// discovery we resolve them here from the process environment.
+	const headers: Record<string, string> = { accept: "application/json" };
+	let key = apiKey?.trim() || "";
+	if (!key && apiKey?.startsWith("$")) {
+		const envName = apiKey.slice(1).replace(/^\{|\}$/g, "");
+		key = process.env[envName]?.trim() ?? "";
+	}
+	if (key) headers.authorization = `Bearer ${key}`;
+	const response = await fetch(url, { signal, headers });
 	if (!response.ok) {
 		throw new Error(`GET ${url} -> HTTP ${response.status}`);
 	}
@@ -247,7 +261,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	// Step 1 — provider (Qoder step 1)
 	const providerOptions = presetProviders();
 	const providerChoice = await ctx.ui.select(
-		tr("1/8 选择服务商 / Custom URL"),
+		tr("1/7 选择服务商 / Custom URL"),
 		providerOptions.map((p) => p.label),
 	);
 	if (!providerChoice) return;
@@ -258,7 +272,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	let baseUrl = "";
 	if (provider.id === "custom") {
 		while (!URL_RE.test(baseUrl)) {
-			const value = await ctx.ui.input(tr("3/8 输入 Base URL (http/https)"), "https://api.example.com/v1");
+			const value = await ctx.ui.input(tr("2/7 输入 Base URL (http/https)"), "https://api.example.com/v1");
 			if (!value) return;
 			if (!URL_RE.test(value.trim())) {
 				ctx.ui.notify(tr("URL 必须以 http:// 或 https:// 开头"), "warning");
@@ -269,73 +283,17 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	} else {
 		baseUrl =
 			(await ctx.ui.input(
-				tr("3/8 Base URL (内置服务商，可直接回车用默认)"),
+				tr("2/7 Base URL (内置服务商，可直接回车用默认)"),
 				tr`留空使用 ${provider.label} 默认端点`,
 			)) ?? "";
 	}
 	baseUrl = baseUrl.replace(/\/+$/, "");
 
-	// Step 3 — resolve model catalogue (the button the user asked for)
-	let discovered: DiscoveredModel[] = [];
-	if (baseUrl) {
-		try {
-			ctx.ui.setWorkingMessage(tr("解析模型列表…"));
-			discovered = await fetchModelCatalogue(baseUrl, ctx.signal);
-			ctx.ui.setWorkingMessage();
-			ctx.ui.notify(tr`解析到 ${discovered.length} 个模型`, "info");
-		} catch (error) {
-			ctx.ui.setWorkingMessage();
-			ctx.ui.notify(tr`解析模型列表失败：${error instanceof Error ? error.message : String(error)}`, "warning");
-		}
-	}
-
-	// Step 4 — model id (Qoder step 2 / 4 + our manual refresh button)
-	let modelId = "";
-	if (discovered.length > 0) {
-		const choices = [...discovered.map((m) => m.id), tr("↻ 重新解析模型列表"), tr("✎ 手动输入 model ID")];
-		const picked = await ctx.ui.select(tr("2/8 选择模型"), choices);
-		if (!picked) return;
-		if (picked === tr("↻ 重新解析模型列表")) {
-			try {
-				discovered = await fetchModelCatalogue(baseUrl, ctx.signal);
-				ctx.ui.notify(tr`重新解析到 ${discovered.length} 个模型`, "info");
-			} catch (error) {
-				ctx.ui.notify(tr`解析失败：${error instanceof Error ? error.message : String(error)}`, "warning");
-			}
-			// re-enter model selection once with refreshed list
-			const again = await ctx.ui.select(
-				tr("2/8 选择模型 (已刷新)"),
-				discovered.length
-					? [...discovered.map((m) => m.id), tr("✎ 手动输入 model ID")]
-					: [tr("✎ 手动输入 model ID")],
-			);
-			if (!again) return;
-			modelId = again === tr("✎ 手动输入 model ID") ? "" : again;
-		} else if (picked === tr("✎ 手动输入 model ID")) {
-			modelId = "";
-		} else {
-			modelId = picked;
-		}
-	}
-	if (!modelId) {
-		modelId = (await ctx.ui.input(tr("4/8 输入 model ID"), tr("例如 gpt-4o")))?.trim() ?? "";
-	}
-	if (!modelId) return;
-
-	// Step 5 — display name (Qoder step 5, optional)
-	const displayName = (await ctx.ui.input(tr("5/8 显示名称 (可选，回车跳过)"), modelId))?.trim() || modelId;
-
-	// Step 6 — API style (Qoder step 6)
-	const styleChoice = await ctx.ui.select(
-		tr("6/8 API 格式"),
-		API_STYLES.map((s) => s.label),
-	);
-	if (!styleChoice) return;
-	const style = API_STYLES.find((s) => s.label === styleChoice)?.id ?? "openai-completions";
-
-	// Step 7 — credential (Qoder step 7)
+	// Step 3 — credential. Ask for the key BEFORE discovery so the model-list
+	// request can carry Authorization: Bearer (many gateways require auth even
+	// for GET /models; without it discovery always 401s).
 	const envName = `${provider.id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
-	const apiKeyChoice = await ctx.ui.select(tr("7/8 API Key 来源"), [
+	const apiKeyChoice = await ctx.ui.select(tr("3/7 API Key 来源"), [
 		tr`环境变量 $${envName} (推荐)`,
 		tr("直接输入并写入 models.json"),
 	]);
@@ -351,19 +309,77 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 		apiKeyRef = literalKey;
 	}
 
+	// Step 4 — resolve model catalogue (the button the user asked for), now with the key
+	let discovered: DiscoveredModel[] = [];
+	if (baseUrl) {
+		try {
+			ctx.ui.setWorkingMessage(tr("解析模型列表…"));
+			discovered = await fetchModelCatalogue(baseUrl, apiKeyRef, ctx.signal);
+			ctx.ui.setWorkingMessage();
+			ctx.ui.notify(tr`解析到 ${discovered.length} 个模型`, "info");
+		} catch (error) {
+			ctx.ui.setWorkingMessage();
+			ctx.ui.notify(tr`解析模型列表失败：${error instanceof Error ? error.message : String(error)}`, "warning");
+		}
+	}
+
+	// Step 4 — model id (Qoder step 2 / 4 + our manual refresh button)
+	let modelId = "";
+	if (discovered.length > 0) {
+		const choices = [...discovered.map((m) => m.id), tr("↻ 重新解析模型列表"), tr("✎ 手动输入 model ID")];
+		const picked = await ctx.ui.select(tr("4/7 选择模型"), choices);
+		if (!picked) return;
+		if (picked === tr("↻ 重新解析模型列表")) {
+			try {
+				discovered = await fetchModelCatalogue(baseUrl, apiKeyRef, ctx.signal);
+				ctx.ui.notify(tr`重新解析到 ${discovered.length} 个模型`, "info");
+			} catch (error) {
+				ctx.ui.notify(tr`解析失败：${error instanceof Error ? error.message : String(error)}`, "warning");
+			}
+			// re-enter model selection once with refreshed list
+			const again = await ctx.ui.select(
+				tr("4/7 选择模型 (已刷新)"),
+				discovered.length
+					? [...discovered.map((m) => m.id), tr("✎ 手动输入 model ID")]
+					: [tr("✎ 手动输入 model ID")],
+			);
+			if (!again) return;
+			modelId = again === tr("✎ 手动输入 model ID") ? "" : again;
+		} else if (picked === tr("✎ 手动输入 model ID")) {
+			modelId = "";
+		} else {
+			modelId = picked;
+		}
+	}
+	if (!modelId) {
+		modelId = (await ctx.ui.input(tr("4/7 输入 model ID"), tr("例如 gpt-4o")))?.trim() ?? "";
+	}
+	if (!modelId) return;
+
+	// Step 5 — display name (Qoder step 5, optional)
+	const displayName = (await ctx.ui.input(tr("5/7 显示名称 (可选，回车跳过)"), modelId))?.trim() || modelId;
+
+	// Step 6 — API style (Qoder step 6)
+	const styleChoice = await ctx.ui.select(
+		tr("6/7 API 格式"),
+		API_STYLES.map((s) => s.label),
+	);
+	if (!styleChoice) return;
+	const style = API_STYLES.find((s) => s.label === styleChoice)?.id ?? "openai-completions";
+
 	// Step 8 — model options (Qoder step 8)
 	const contextLabel = await ctx.ui.select(
-		tr("8/8 上下文窗口"),
+		tr("7/7 上下文窗口"),
 		CONTEXT_WINDOWS.map((c) => c.label),
 	);
 	if (!contextLabel) return;
 	const contextWindow = CONTEXT_WINDOWS.find((c) => c.label === contextLabel)?.tokens ?? 128_000;
 
-	const thinkingChoice = await ctx.ui.select(tr("8/8 推理思考强度 (默认)"), [...THINKING_LEVELS]);
+	const thinkingChoice = await ctx.ui.select(tr("7/7 推理思考强度 (默认)"), [...THINKING_LEVELS]);
 	if (!thinkingChoice) return;
 	const thinking = thinkingChoice as ThinkingLevel;
 
-	const maxTokensInput = await ctx.ui.input(tr("8/8 最大输出 tokens (回车=16384)"), "16384");
+	const maxTokensInput = await ctx.ui.input(tr("7/7 最大输出 tokens (回车=16384)"), "16384");
 	const maxTokens = Number.parseInt(maxTokensInput ?? "16384", 10) || 16384;
 
 	// ---- Advanced options (Pi supports far more than Qoder's 9 steps) ----
@@ -601,7 +617,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 		...(discovered.length > 0
 			? {
 					async refreshModels({ signal }) {
-						const rows = await fetchModelCatalogue(baseUrl, signal);
+						const rows = await fetchModelCatalogue(baseUrl, apiKeyRef, signal);
 						return rows.map((m) => ({
 							id: m.id,
 							name: m.id,
