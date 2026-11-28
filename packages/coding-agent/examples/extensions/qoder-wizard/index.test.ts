@@ -157,6 +157,44 @@ describe("qoder-wizard model discovery", () => {
 	});
 });
 
+describe("qoder-wizard model metadata autodetection", () => {
+	it("sends Authorization: Bearer and reads common limit field names", async () => {
+		let seenAuth: string | undefined;
+		const server = createServer((req, res) => {
+			seenAuth = req.headers.authorization;
+			if (req.url === "/v1/models") {
+				res.writeHead(200, { "content-type": "application/json" });
+				res.end(
+					JSON.stringify({
+						data: [
+							{ id: "model-a", context_length: 262144, max_output_tokens: 8192 },
+							{ id: "model-b", meta: { max_model_len: 131072, max_completion_tokens: 4096 } },
+							{ id: "model-c", num_ctx: 32768, max_tokens: 2048 },
+						],
+					}),
+				);
+				return;
+			}
+			res.writeHead(404);
+			res.end();
+		});
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const addr = server.address();
+		if (!addr || typeof addr === "string") throw new Error("no addr");
+		try {
+			const models = await fetchModelCatalogue(`http://127.0.0.1:${addr.port}/v1`, "sk-test-123");
+			expect(seenAuth).toBe("Bearer sk-test-123");
+			expect(models).toEqual([
+				{ id: "model-a", contextWindow: 262144, maxTokens: 8192 },
+				{ id: "model-b", contextWindow: 131072, maxTokens: 4096 },
+				{ id: "model-c", contextWindow: 32768, maxTokens: 2048 },
+			]);
+		} finally {
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+		}
+	});
+});
+
 describe("qoder-wizard config validity", () => {
 	it("written models.json carries the official $schema and all required model fields", () => {
 		// Simulate exactly what runWizard writes.

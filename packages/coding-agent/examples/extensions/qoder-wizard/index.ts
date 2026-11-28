@@ -54,6 +54,13 @@ const CONTEXT_WINDOWS = [
 	{ tokens: 1_000_000, label: "1M" },
 ] as const;
 
+/** Best-effort reasoning default from the model id (APIs rarely expose this). */
+function inferThinkingLevel(modelId: string): ThinkingLevel | undefined {
+	const id = modelId.toLowerCase();
+	if (/(r1|r2|qwq|o1|o3|o4|reasoning|thinking|reasoner|deepseek-r)/.test(id)) return "high";
+	return undefined;
+}
+
 // Built lazily so tr() runs after the locale is known, never at module load.
 function presetProviders() {
 	return [
@@ -196,22 +203,39 @@ export async function fetchModelCatalogue(
 	const rows = payload.data;
 	if (!Array.isArray(rows)) throw new Error("response has no data[] array");
 	const result: DiscoveredModel[] = [];
+	// Different gateways expose limits under different names. Read from both the
+	// top-level row and a nested meta object, covering the common spellings.
+	const numField = (obj: Record<string, unknown>, names: string[]): number | undefined => {
+		for (const name of names) {
+			const value = obj[name];
+			if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
+		}
+		return undefined;
+	};
+	const CONTEXT_KEYS = [
+		"contextWindow",
+		"context_window",
+		"context_length",
+		"contextLength",
+		"max_model_len",
+		"maxContext",
+		"max_context",
+		"num_ctx",
+	];
+	const MAXTOKENS_KEYS = [
+		"maxTokens",
+		"max_tokens",
+		"maxOutputTokens",
+		"max_output_tokens",
+		"max_completion_tokens",
+		"max_output",
+	];
 	for (const row of rows) {
 		const id = typeof row.id === "string" ? row.id : undefined;
 		if (!id) continue;
 		const meta = row.meta && typeof row.meta === "object" ? (row.meta as Record<string, unknown>) : {};
-		const contextWindow =
-			typeof meta.contextWindow === "number"
-				? meta.contextWindow
-				: typeof row.context_window === "number"
-					? row.context_window
-					: undefined;
-		const maxTokens =
-			typeof meta.maxTokens === "number"
-				? meta.maxTokens
-				: typeof row.max_tokens === "number"
-					? row.max_tokens
-					: undefined;
+		const contextWindow = numField(meta, CONTEXT_KEYS) ?? numField(row, CONTEXT_KEYS);
+		const maxTokens = numField(meta, MAXTOKENS_KEYS) ?? numField(row, MAXTOKENS_KEYS);
 		result.push({ id, contextWindow, maxTokens });
 	}
 	return result;
@@ -355,6 +379,9 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 		modelId = (await ctx.ui.input(tr("4/7 输入 model ID"), tr("例如 gpt-4o")))?.trim() ?? "";
 	}
 	if (!modelId) return;
+	// Resolve the discovered record early so the model-options step can offer
+	// the values detected from /v1/models as defaults.
+	const discoveredModel = discovered.find((m) => m.id === modelId);
 
 	// Step 5 — display name (Qoder step 5, optional)
 	const displayName = (await ctx.ui.input(tr("5/7 显示名称 (可选，回车跳过)"), modelId))?.trim() || modelId;
@@ -367,20 +394,41 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	if (!styleChoice) return;
 	const style = API_STYLES.find((s) => s.label === styleChoice)?.id ?? "openai-completions";
 
-	// Step 8 — model options (Qoder step 8)
-	const contextLabel = await ctx.ui.select(
-		tr("7/7 上下文窗口"),
-		CONTEXT_WINDOWS.map((c) => c.label),
-	);
-	if (!contextLabel) return;
-	const contextWindow = CONTEXT_WINDOWS.find((c) => c.label === contextLabel)?.tokens ?? 128_000;
+	// Step 7 — model options. Like the model list, prefer values detected from
+	// /v1/models and let the user override each one manually.
+	const detectedContext = discoveredModel?.contextWindow;
+	const contextChoice = await ctx.ui.select(tr("7/7 上下文窗口"), [
+		...(detectedContext ? [tr`✓ 自动检测 ${detectedContext} tokens`] : []),
+		...CONTEXT_WINDOWS.map((c) => c.label),
+		tr("✎ 手动输入"),
+	]);
+	if (!contextChoice) return;
+	let contextWindow: number;
+	if (detectedContext && contextChoice === tr`✓ 自动检测 ${detectedContext} tokens`) {
+		contextWindow = detectedContext;
+	} else if (contextChoice === tr("✎ 手动输入")) {
+		const raw = await ctx.ui.input(tr("输入上下文窗口 tokens"), tr("例如 128000"));
+		contextWindow = Number.parseInt(raw ?? "", 10) || 128_000;
+	} else {
+		contextWindow = CONTEXT_WINDOWS.find((c) => c.label === contextChoice)?.tokens ?? 128_000;
+	}
 
-	const thinkingChoice = await ctx.ui.select(tr("7/7 推理思考强度 (默认)"), [...THINKING_LEVELS]);
+	const inferredThinking = inferThinkingLevel(modelId);
+	const thinkingChoice = await ctx.ui.select(tr("7/7 推理思考强度 (默认)"), [
+		...(inferredThinking ? [tr`✓ 自动推断 ${inferredThinking}`] : []),
+		...THINKING_LEVELS,
+	]);
 	if (!thinkingChoice) return;
-	const thinking = thinkingChoice as ThinkingLevel;
+	const thinking = (
+		inferredThinking && thinkingChoice === tr`✓ 自动推断 ${inferredThinking}` ? inferredThinking : thinkingChoice
+	) as ThinkingLevel;
 
-	const maxTokensInput = await ctx.ui.input(tr("7/7 最大输出 tokens (回车=16384)"), "16384");
-	const maxTokens = Number.parseInt(maxTokensInput ?? "16384", 10) || 16384;
+	const detectedMax = discoveredModel?.maxTokens;
+	const maxTokensInput = await ctx.ui.input(
+		detectedMax ? tr`7/7 最大输出 tokens (检测值 ${detectedMax}，回车采用)` : tr("7/7 最大输出 tokens (回车=16384)"),
+		String(detectedMax ?? 16384),
+	);
+	const maxTokens = Number.parseInt(maxTokensInput ?? "", 10) || detectedMax || 16384;
 
 	// ---- Advanced options (Pi supports far more than Qoder's 9 steps) ----
 	const advanced = await ctx.ui.confirm(
@@ -553,7 +601,6 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	}
 
 	// ---- Persist into models.json / settings.json (valid schema) ----
-	const discoveredModel = discovered.find((m) => m.id === modelId);
 	const models = readJson(modelsPath());
 	const providers = (models.providers ?? {}) as Record<string, ProviderConfig>;
 
@@ -580,8 +627,8 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 				samplingParams,
 				samplingParamsByThinkingLevel,
 				compat,
-				contextWindow: discoveredModel?.contextWindow ?? contextWindow,
-				maxTokens: discoveredModel?.maxTokens ?? maxTokens,
+				contextWindow,
+				maxTokens,
 			},
 		],
 	};
