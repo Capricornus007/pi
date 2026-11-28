@@ -15,9 +15,9 @@ import { SettingsManager } from "../core/settings-manager.ts";
 import { ExtensionInputComponent } from "../modes/interactive/components/extension-input.ts";
 import { ExtensionSelectorComponent } from "../modes/interactive/components/extension-selector.ts";
 import {
-	FIRST_TIME_SETUP_QUESTION,
 	FirstTimeSetupComponent,
 	type FirstTimeSetupResult,
+	firstTimeSetupQuestion,
 } from "../modes/interactive/components/first-time-setup.ts";
 import { type BlockedStatus, dialogBlockedStatus } from "../modes/interactive/program-status-reporter.ts";
 import { SYSTEM_THEME_NAME } from "../modes/interactive/theme/system-theme.ts";
@@ -222,7 +222,7 @@ export async function showFirstTimeSetup(settingsManager: SettingsManager): Prom
 			onSubmit: (result) => void finish(result),
 			onCancel: () => void finish(undefined),
 		});
-		showStartupDialog(ui, component, dialogBlockedStatus("permission", FIRST_TIME_SETUP_QUESTION), settingsManager);
+		showStartupDialog(ui, component, dialogBlockedStatus("permission", firstTimeSetupQuestion()), settingsManager);
 	});
 }
 

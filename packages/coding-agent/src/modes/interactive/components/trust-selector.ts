@@ -23,7 +23,7 @@ function formatDecision(trustPath: string | undefined, decision: ProjectTrustSto
 	if (decision === null) {
 		return "none";
 	}
-	const label = decision.decision ? "trusted" : "untrusted";
+	const label = decision.decision ? "trusted" : t("untrusted");
 	if (trustPath !== undefined && decision.path !== trustPath) {
 		return `${label} (inherited from ${decision.path})`;
 	}

@@ -168,8 +168,8 @@ export class LoginDialogComponent extends Container implements Focusable {
 		if (!this.signal.aborted && (info.openBrowserOnConfirm || info.copyCodeOnConfirm)) {
 			const actionLabel = info.openBrowserOnConfirm
 				? info.copyCodeOnConfirm
-					? "to open browser and copy code"
-					: "to open browser"
+					? t("to open browser and copy code")
+					: t("to open browser")
 				: t("to copy code");
 			// Reuse this single row for progress/result text, including in narrow terminals.
 			const hint = new Container();
@@ -214,7 +214,7 @@ export class LoginDialogComponent extends Container implements Focusable {
 		this.contentContainer.addChild(new Spacer(1));
 		this.contentContainer.addChild(new Text(theme.fg("dim", prompt), 1, 0));
 		this.contentContainer.addChild(this.input);
-		this.contentContainer.addChild(new Text(`(${keyHint("tui.select.cancel", "to cancel")})`, 1, 0));
+		this.contentContainer.addChild(new Text(`(${keyHint("tui.select.cancel", t("to cancel"))})`, 1, 0));
 		this.tui.requestRender();
 
 		return new Promise((resolve, reject) => {
@@ -237,7 +237,7 @@ export class LoginDialogComponent extends Container implements Focusable {
 		this.contentContainer.addChild(this.input);
 		this.contentContainer.addChild(
 			new Text(
-				`(${keyHint("tui.select.cancel", "to cancel,")} ${keyHint("tui.select.confirm", "to submit")})`,
+				`(${keyHint("tui.select.cancel", t("to cancel,"))} ${keyHint("tui.select.confirm", t("to submit"))})`,
 				1,
 				0,
 			),
@@ -275,7 +275,7 @@ export class LoginDialogComponent extends Container implements Focusable {
 		}
 		if (showCloseHint) {
 			this.contentContainer.addChild(new Spacer(1));
-			this.contentContainer.addChild(new Text(`(${keyHint("tui.select.cancel", "to close")})`, 1, 0));
+			this.contentContainer.addChild(new Text(`(${keyHint("tui.select.cancel", t("to close"))})`, 1, 0));
 		}
 		this.tui.requestRender();
 	}
@@ -286,7 +286,7 @@ export class LoginDialogComponent extends Container implements Focusable {
 	showWaiting(message: string): void {
 		this.contentContainer.addChild(new Spacer(1));
 		this.contentContainer.addChild(new Text(theme.fg("dim", message), 1, 0));
-		this.contentContainer.addChild(new Text(`(${keyHint("tui.select.cancel", "to cancel")})`, 1, 0));
+		this.contentContainer.addChild(new Text(`(${keyHint("tui.select.cancel", t("to cancel"))})`, 1, 0));
 		this.tui.requestRender();
 	}
 

@@ -82,7 +82,7 @@ export class BranchSummaryMessageComponent extends Box {
 				new Text(
 					theme.fg("customMessageText", t("Branch summary (")) +
 						theme.fg("dim", keyText("app.tools.expand")) +
-						theme.fg("customMessageText", " to expand)"),
+						theme.fg("customMessageText", t(" to expand)")),
 					0,
 					0,
 				),

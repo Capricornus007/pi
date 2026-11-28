@@ -15,13 +15,18 @@ export interface FirstTimeSetupOptions {
 	onCancel: () => void;
 }
 
-/** The question the dialog asks. */
-export const FIRST_TIME_SETUP_QUESTION = "Opt-in to anonymous usage data sharing?";
+/** The question the dialog asks. Translated lazily (module-level t() would lock English before initLocale()). */
+export function firstTimeSetupQuestion(): string {
+	return t("Opt-in to anonymous usage data sharing?");
+}
 
-const ANALYTICS_OPTIONS: Array<{ value: boolean; label: string }> = [
-	{ value: true, label: t("Share anonymous usage data") },
-	{ value: false, label: t("Don't share") },
-];
+// Labels translated lazily so locale is resolved after initLocale().
+function analyticsOptions(): Array<{ value: boolean; label: string }> {
+	return [
+		{ value: true, label: t("Share anonymous usage data") },
+		{ value: false, label: t("Don't share") },
+	];
+}
 
 /** First-time setup dialog: analytics opt-in. */
 export class FirstTimeSetupComponent extends Container {
@@ -52,7 +57,7 @@ export class FirstTimeSetupComponent extends Container {
 		);
 		this.addChild(new Spacer(1));
 
-		this.addChild(new Text(theme.fg("text", FIRST_TIME_SETUP_QUESTION), 1, 0));
+		this.addChild(new Text(theme.fg("text", firstTimeSetupQuestion()), 1, 0));
 		this.addChild(
 			new Text(
 				theme.fg(
@@ -67,7 +72,7 @@ export class FirstTimeSetupComponent extends Container {
 		);
 		this.addChild(new Spacer(1));
 		this.addOptionList(
-			ANALYTICS_OPTIONS.map((option) => option.label),
+			analyticsOptions().map((option) => option.label),
 			this.analyticsIndex,
 		);
 
@@ -76,7 +81,7 @@ export class FirstTimeSetupComponent extends Container {
 			new Text(
 				rawKeyHint("↑↓", "navigate") +
 					"  " +
-					keyHint("tui.select.confirm", "finish") +
+					keyHint("tui.select.confirm", t("finish")) +
 					"  " +
 					keyHint("tui.select.cancel", t("skip setup")),
 				1,
@@ -97,7 +102,7 @@ export class FirstTimeSetupComponent extends Container {
 	}
 
 	private moveSelection(delta: number): void {
-		this.analyticsIndex = Math.max(0, Math.min(ANALYTICS_OPTIONS.length - 1, this.analyticsIndex + delta));
+		this.analyticsIndex = Math.max(0, Math.min(analyticsOptions().length - 1, this.analyticsIndex + delta));
 		this.update();
 	}
 
@@ -109,7 +114,7 @@ export class FirstTimeSetupComponent extends Container {
 			this.moveSelection(1);
 		} else if (kb.matches(keyData, "tui.select.confirm") || keyData === "\n") {
 			this.options.onSubmit({
-				shareAnalytics: ANALYTICS_OPTIONS[this.analyticsIndex].value,
+				shareAnalytics: analyticsOptions()[this.analyticsIndex].value,
 			});
 		} else if (kb.matches(keyData, "tui.select.cancel")) {
 			this.options.onCancel();

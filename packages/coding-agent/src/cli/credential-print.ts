@@ -85,7 +85,9 @@ export async function resolveCredentialForPrint(
 		if (cliProvider && kind === "bearer_token" && type !== "oauth") {
 			throw new AuthCommandError(t`Provider "${providerId}" is not configured with an OAuth bearer token`);
 		}
-		throw new AuthCommandError(t`No usable ${kind === "api_key" ? "API key" : "OAuth bearer token"} is configured`);
+		throw new AuthCommandError(
+			t`No usable ${kind === "api_key" ? t("API key") : t("OAuth bearer token")} is configured`,
+		);
 	}
 	throw new AuthCommandError(
 		t`Multiple configured providers matched (${credentials.map(({ providerId }) => providerId).join(", ")}). Specify --provider.`,

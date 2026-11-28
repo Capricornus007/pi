@@ -42,8 +42,9 @@ interface BugReportOptions {
 
 type Overlay = Container & { dispose?: () => void };
 
-const DISCLAIMER =
-	"This report goes to the Pi developers (Earendil) and is not shared publicly. It includes your pi version, operating system, the current model and provider configuration (without API keys), loaded extensions, settings, and provider error diagnostics from this session.";
+const DISCLAIMER = t(
+	"This report goes to the Pi developers (Earendil) and is not shared publicly. It includes your pi version, operating system, the current model and provider configuration (without API keys), loaded extensions, settings, and provider error diagnostics from this session.",
+);
 const TRANSCRIPT_NOTE = t(
 	"The transcript contains your messages, model output, tool calls and their results, including file contents and command output read during this session.",
 );
@@ -56,7 +57,7 @@ export async function reportBug(context: BugReportContext, initialHint?: string)
 		return;
 	}
 	if (options.delivery === "upload" && process.env.PI_OFFLINE) {
-		context.showError("Uploading bug reports requires online mode. Use Export as Zip instead.");
+		context.showError(t("Uploading bug reports requires online mode. Use Export as Zip instead."));
 		return;
 	}
 
@@ -95,10 +96,10 @@ export async function reportBug(context: BugReportContext, initialHint?: string)
 		const fallback = await choose(
 			context,
 			t("Upload failed"),
-			["Export as Zip", "Cancel"],
+			[t("Export as Zip"), "Cancel"],
 			`${failure}\n\nExport the report as a zip archive instead?`,
 		);
-		if (fallback !== "Export as Zip") {
+		if (fallback !== t("Export as Zip")) {
 			context.showStatus(t("Bug report cancelled"));
 			return;
 		}
@@ -115,7 +116,7 @@ async function promptForOptions(
 	const transcript = await choose(
 		context,
 		t("Include the session transcript?"),
-		["Yes, include the transcript", "No"],
+		[t("Yes, include the transcript"), "No"],
 		TRANSCRIPT_NOTE,
 	);
 	if (!transcript) return undefined;

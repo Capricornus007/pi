@@ -200,7 +200,7 @@ export class ScopedModelsSelectorComponent extends Container implements Focusabl
 		const unavailableCount = this.enabledIds?.filter((id) => !this.modelsById.has(id)).length ?? 0;
 		const allEnabled = this.enabledIds === null;
 		const countText = allEnabled
-			? "all enabled"
+			? t("all enabled")
 			: `${enabledCount}/${this.allIds.length} enabled${unavailableCount ? ` · ${unavailableCount} unavailable` : ""}`;
 		const parts = [
 			`${keyDisplayText("tui.select.confirm")} toggle`,

@@ -680,7 +680,7 @@ function printSelfUpdateUnavailable(
 	console.error(t`error: ${APP_NAME} cannot self-update this installation.`);
 	console.error(getSelfUpdateUnavailableInstruction(PACKAGE_NAME, npmCommand, updatePackageTarget));
 	console.error(
-		`To make \`${APP_NAME} update\` run your own update command, set PI_SELF_UPDATE_COMMAND or the selfUpdateCommand setting.`,
+		t`To make \`${APP_NAME} update\` run your own update command, set PI_SELF_UPDATE_COMMAND or the selfUpdateCommand setting.`,
 	);
 
 	const entrypoint = process.argv[1];
@@ -698,7 +698,7 @@ function printPnpmSelfUpdateMetadataHint(): void {
 	console.error(
 		chalk.yellow(t("If pnpm reports missing package versions, its cached registry metadata may be stale.")),
 	);
-	console.error(chalk.yellow(`Run \`pnpm store prune\` and retry \`${APP_NAME} update --self\`.`));
+	console.error(chalk.yellow(t`Run \`pnpm store prune\` and retry \`${APP_NAME} update --self\`.`));
 }
 
 function printSelfUpdateNote(note: string): void {
@@ -806,7 +806,7 @@ async function runConfiguredSelfUpdate(argv: string[], plan: SelfUpdatePlan): Pr
 	}
 	console.log(
 		chalk.yellow(
-			`Ran ${command.display}, but \`${APP_NAME} --version\` reports ${installedVersion ?? "no version"}, not ${plan.version}.`,
+			t`Ran ${command.display}, but \`${APP_NAME} --version\` reports ${installedVersion ?? "no version"}, not ${plan.version}.`,
 		),
 	);
 }
@@ -1254,7 +1254,7 @@ export async function handlePackageCommand(
 					if (installMethod === "npm") {
 						const installerCommand =
 							process.platform === "win32"
-								? 'powershell -c "irm https://pi.dev/install.ps1 | iex"'
+								? t('powershell -c "irm https://pi.dev/install.ps1 | iex"')
 								: t("curl -fsSL https://pi.dev/install.sh | sh");
 						console.log();
 						console.log(chalk.yellow(t`This npm installation of ${APP_NAME} does not pin its dependencies.`));

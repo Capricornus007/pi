@@ -64,7 +64,7 @@ const APP_KEYBINDINGS = {
 	},
 	"app.message.copy": {
 		defaultKeys: "ctrl+x",
-		description: "Copy selection or last assistant message",
+		description: t("Copy selection or last assistant message"),
 	},
 	"app.message.followUp": {
 		defaultKeys: windowsKeybindings ? "ctrl+q" : "alt+enter",
@@ -76,7 +76,7 @@ const APP_KEYBINDINGS = {
 	},
 	"app.clipboard.pasteImage": {
 		defaultKeys: windowsKeybindings ? ["alt+v", "ctrl+v"] : "ctrl+v",
-		description: "Paste files on macOS, images, or text from clipboard",
+		description: t("Paste files on macOS, images, or text from clipboard"),
 	},
 	"app.session.new": { defaultKeys: [], description: t("Start a new session") },
 	"app.session.tree": { defaultKeys: [], description: "Open session tree" },

@@ -228,7 +228,7 @@ export class OAuthSelectorComponent extends Container implements Focusable {
 				this.allProviders.length === 0
 					? this.mode === "login"
 						? t("No providers available")
-						: "No providers logged in. Use /login first."
+						: t("No providers logged in. Use /login first.")
 					: t("No matching providers");
 			this.listContainer.addChild(new TruncatedText(theme.fg("muted", `  ${message}`), 1, 0));
 		}

@@ -411,7 +411,10 @@ type LoginProviderCompletionOption = {
 	subscription?: boolean;
 };
 
-const RADIUS_LOGIN_INTRO = "Radius is a service crafted for Pi by the builders of Pi, Earendil Works";
+// Translate lazily: module-level t() would lock in English before initLocale().
+function radiusLoginIntro(): string {
+	return t("Radius is a service crafted for Pi by the builders of Pi, Earendil Works");
+}
 
 const AUTH_TYPE_ORDER = { oauth: 0, api_key: 1 } satisfies Record<AuthSelectorProvider["authType"], number>;
 
@@ -1166,33 +1169,33 @@ export class InteractiveMode {
 
 			const expandedInstructions = () =>
 				[
-					hint("app.interrupt", "to interrupt"),
+					hint("app.interrupt", t("to interrupt")),
 					hint("app.clear", "to clear"),
 					rawKeyHint(`${keyText("app.clear")} twice`, "to exit"),
-					hint("app.exit", "to exit (empty)"),
-					hint("app.suspend", "to suspend"),
-					keyHint("tui.editor.deleteToLineEnd", "to delete to end"),
-					hint("app.thinking.cycle", "to cycle thinking level"),
+					hint("app.exit", t("to exit (empty)")),
+					hint("app.suspend", t("to suspend")),
+					keyHint("tui.editor.deleteToLineEnd", t("to delete to end")),
+					hint("app.thinking.cycle", t("to cycle thinking level")),
 					rawKeyHint(
 						`${keyText("app.model.cycleForward")}/${keyText("app.model.cycleBackward")}`,
-						"to cycle models",
+						t("to cycle models"),
 					),
-					hint("app.model.select", "to select model"),
-					hint("app.tools.expand", "to expand tools"),
-					hint("app.thinking.toggle", "to expand thinking"),
+					hint("app.model.select", t("to select model")),
+					hint("app.tools.expand", t("to expand tools")),
+					hint("app.thinking.toggle", t("to expand thinking")),
 					hint("app.editor.external", "for external editor"),
 					rawKeyHint("/", "for commands"),
-					rawKeyHint("!", "to run bash"),
-					rawKeyHint("!!", "to run bash (no context)"),
-					hint("app.message.followUp", "to queue follow-up"),
-					hint("app.message.dequeue", "to edit all queued messages"),
-					hint("app.clipboard.pasteImage", "to paste files on macOS, images, or text"),
+					rawKeyHint("!", t("to run bash")),
+					rawKeyHint("!!", t("to run bash (no context)")),
+					hint("app.message.followUp", t("to queue follow-up")),
+					hint("app.message.dequeue", t("to edit all queued messages")),
+					hint("app.clipboard.pasteImage", t("to paste files on macOS, images, or text")),
 					rawKeyHint("drop files", "to attach"),
 				].join("\n");
 			const compactInstructions = () =>
 				[
 					hint("app.interrupt", "interrupt"),
-					rawKeyHint(`${keyText("app.clear")}/${keyText("app.exit")}`, "clear/exit"),
+					rawKeyHint(`${keyText("app.clear")}/${keyText("app.exit")}`, t("clear/exit")),
 					rawKeyHint("/", "commands"),
 					rawKeyHint("!", "bash"),
 					hint("app.tools.expand", "more"),
@@ -1363,7 +1366,7 @@ export class InteractiveMode {
 			try {
 				await this.session.prompt(initialMessage, { images: initialImages });
 			} catch (error: unknown) {
-				const errorMessage = error instanceof Error ? error.message : "Unknown error occurred";
+				const errorMessage = error instanceof Error ? error.message : t("Unknown error occurred");
 				this.showError(errorMessage);
 			}
 		}
@@ -4404,7 +4407,7 @@ export class InteractiveMode {
 		const { usage } = notice;
 		const tokens = usage.input + usage.output + usage.cacheRead + usage.cacheWrite;
 		const cost = usage.cost.total >= 0.01 ? ` (~$${usage.cost.total.toFixed(2)})` : "";
-		const label = notice.kind === "compaction" ? "Compaction" : t("Branch summary");
+		const label = notice.kind === "compaction" ? t("Compaction") : t("Branch summary");
 		this.chatContainer.addChild(new Spacer(1));
 		this.chatContainer.addChild(
 			new ThemedText(() => theme.fg("warning", `${label}: ${formatTokens(tokens)} tokens billed${cost}`), 1, 0),
@@ -4869,7 +4872,7 @@ export class InteractiveMode {
 		this.hideThinkingBlock = !this.hideThinkingBlock;
 		this.settingsManager.setHideThinkingBlock(this.hideThinkingBlock);
 		this.updateThinkingBlockVisibility();
-		this.showStatus(t`Thinking blocks: ${this.hideThinkingBlock ? "hidden" : "visible"}`);
+		this.showStatus(t`Thinking blocks: ${this.hideThinkingBlock ? t("hidden") : t("visible")}`);
 	}
 
 	private async handleOpenExternalEditor(): Promise<void> {
@@ -4960,7 +4963,7 @@ export class InteractiveMode {
 		this.chatContainer.addChild(
 			new ThemedText(
 				() =>
-					`${theme.bold(theme.fg("warning", t("Package Updates Available")))}\n${updateInstruction()}\n${theme.fg("muted", "Packages:")}\n${packageLines}`,
+					`${theme.bold(theme.fg("warning", t("Package Updates Available")))}\n${updateInstruction()}\n${theme.fg("muted", t("Packages:"))}\n${packageLines}`,
 				1,
 				0,
 			),
@@ -6582,7 +6585,7 @@ export class InteractiveMode {
 					restoreDialog();
 					reject(new Error(t("Login cancelled")));
 				},
-				{ description: providerId === RADIUS_PROVIDER_ID ? RADIUS_LOGIN_INTRO : undefined },
+				{ description: providerId === RADIUS_PROVIDER_ID ? radiusLoginIntro() : undefined },
 			);
 			this.editorContainer.clear();
 			this.editorContainer.addChild(selector);
@@ -6804,7 +6807,7 @@ export class InteractiveMode {
 			}
 			this.showStatus(
 				savedImplicitProjectTrust
-					? "Reloaded keybindings, extensions, skills, prompts, themes, and context files; saved project trust"
+					? t("Reloaded keybindings, extensions, skills, prompts, themes, and context files; saved project trust")
 					: t("Reloaded keybindings, extensions, skills, prompts, themes, and context files"),
 			);
 			dismissReloadBox(this.editor as Component);
@@ -7175,7 +7178,7 @@ export class InteractiveMode {
 | Key | Action |
 |-----|--------|
 | \`${submit}\` | Send message |
-| \`${newLine}\` | New line${process.platform === "win32" ? " (Ctrl+Enter on Windows Terminal)" : ""} |
+| \`${newLine}\` | New line${process.platform === "win32" ? t(" (Ctrl+Enter on Windows Terminal)") : ""} |
 | \`${deleteWordBackward}\` | Delete word backwards |
 | \`${deleteWordForward}\` | Delete word forwards |
 | \`${deleteToLineStart}\` | Delete to start of line |

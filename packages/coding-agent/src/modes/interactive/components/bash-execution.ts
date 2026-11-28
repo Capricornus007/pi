@@ -185,7 +185,7 @@ export class BashExecutionComponent extends Container {
 			if (hiddenLineCount > 0) {
 				if (this.expanded) {
 					statusParts.push(
-						`${theme.fg("muted", "(")}${keyHint("app.tools.expand", "to collapse")}${theme.fg("muted", ")")}`,
+						`${theme.fg("muted", "(")}${keyHint("app.tools.expand", t("to collapse"))}${theme.fg("muted", ")")}`,
 					);
 				} else {
 					statusParts.push(
@@ -195,7 +195,7 @@ export class BashExecutionComponent extends Container {
 			}
 
 			if (this.status === "cancelled") {
-				statusParts.push(theme.fg("warning", "(cancelled)"));
+				statusParts.push(theme.fg("warning", t("(cancelled)")));
 			} else if (this.status === "error") {
 				statusParts.push(theme.fg("error", t`(exit ${this.exitCode})`));
 			}
