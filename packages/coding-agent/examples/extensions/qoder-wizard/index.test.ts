@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { fetchModelCatalogue } from "./index.ts";
+import { fetchModelCatalogue, renameProvider } from "./index.ts";
 
 /**
  * Mirror of Pi's official ModelsConfigSchema (packages/coding-agent/src/core/
@@ -341,5 +341,71 @@ describe("qoder-wizard config validity", () => {
 			},
 		};
 		expect(Value.Check(WizardOutputSchema, config)).toBe(true);
+	});
+
+	it("renaming a provider moves the id and rewrites every settings reference", () => {
+		const dir = mkdtempSync(join(tmpdir(), "qoder-rename-"));
+		const prev = process.env.PI_AGENT_DIR;
+		process.env.PI_AGENT_DIR = dir;
+		try {
+			const config = {
+				name: "bailucode-1",
+				baseUrl: "https://bailucode.com/openapi/v1",
+				api: "openai-completions",
+				apiKey: "sk-test",
+				models: [
+					{
+						id: "m1",
+						name: "M1",
+						reasoning: true,
+						input: ["text"],
+						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+						contextWindow: 128000,
+						maxTokens: 8192,
+					},
+				],
+			};
+			writeFileSync(
+				join(dir, "models.json"),
+				JSON.stringify(
+					{ $schema: "https://pi.dev/schemas/models.schema.json", providers: { custom: config } },
+					null,
+					2,
+				),
+			);
+			writeFileSync(
+				join(dir, "settings.json"),
+				JSON.stringify(
+					{
+						defaultProvider: "custom",
+						defaultModel: "custom/m1",
+						modelThinkingLevels: { "custom/m1": "high", "other/m2": "low" },
+					},
+					null,
+					2,
+				),
+			);
+			const registered: string[] = [];
+			const unregistered: string[] = [];
+			const pi = {
+				registerProvider: (id: string) => registered.push(id),
+				unregisterProvider: (id: string) => unregistered.push(id),
+			} as unknown as Parameters<typeof renameProvider>[0];
+
+			renameProvider(pi, "custom", "bailucode-1", config as never);
+
+			const models = JSON.parse(readFileSync(join(dir, "models.json"), "utf8"));
+			expect(models.providers.custom).toBeUndefined();
+			expect(models.providers["bailucode-1"]).toBeDefined();
+			const settings = JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"));
+			expect(settings.defaultProvider).toBe("bailucode-1");
+			expect(settings.defaultModel).toBe("bailucode-1/m1");
+			expect(settings.modelThinkingLevels).toEqual({ "bailucode-1/m1": "high", "other/m2": "low" });
+			expect(unregistered).toEqual(["custom"]);
+			expect(registered).toEqual(["bailucode-1"]);
+		} finally {
+			if (prev === undefined) delete process.env.PI_AGENT_DIR;
+			else process.env.PI_AGENT_DIR = prev;
+		}
 	});
 });

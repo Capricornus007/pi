@@ -770,6 +770,15 @@ function listProviderIds(): string[] {
 	return Object.keys(providers);
 }
 
+async function pickProvider(ctx: ExtensionContext): Promise<string | undefined> {
+	const ids = listProviderIds();
+	if (ids.length === 0) {
+		ctx.ui.notify(tr("尚无服务商，请先用 /setup-provider 添加"), "warning");
+		return undefined;
+	}
+	return ctx.ui.select(tr("管理模型：选择服务商"), ids);
+}
+
 type RefreshFn = (context: { signal: AbortSignal }) => Promise<NonNullable<ProviderConfig["models"]>>;
 
 /** Re-register a provider live so edits take effect without restart. */
@@ -802,6 +811,52 @@ function persistProvider(pi: ExtensionAPI, id: string, config: ProviderConfig, r
 	models.providers = providers;
 	writeJson(modelsPath(), models);
 	reRegisterProvider(pi, id, config, refresh);
+}
+
+/**
+ * Rename a provider's id (the map key in models.json). Pi's UI shows the id,
+ * not `name`, so this is what actually changes the visible label. Every
+ * `provider/model` reference in settings.json must move with it, and the live
+ * registration must be swapped or models stop resolving until restart.
+ */
+export function renameProvider(pi: ExtensionAPI, oldId: string, newId: string, config: ProviderConfig): void {
+	// 1. models.json — move the provider entry to the new key.
+	const models = readJson(modelsPath());
+	const providers = (models.providers ?? {}) as Record<string, ProviderConfig>;
+	const entry = providers[oldId];
+	delete providers[oldId];
+	config.name = newId;
+	providers[newId] = JSON.parse(JSON.stringify(config)) as ProviderConfig;
+	models.$schema = SCHEMA_MODELS;
+	models.providers = providers;
+	writeJson(modelsPath(), models);
+	void entry;
+
+	// 2. settings.json — rewrite every `oldId/...` reference.
+	const settings = readJson(settingsPath());
+	if (settings.defaultProvider === oldId) settings.defaultProvider = newId;
+	if (typeof settings.defaultModel === "string" && settings.defaultModel.startsWith(`${oldId}/`)) {
+		settings.defaultModel = `${newId}/${settings.defaultModel.slice(oldId.length + 1)}`;
+	}
+	const levels = (settings.modelThinkingLevels ?? {}) as Record<string, string>;
+	const renamed: Record<string, string> = {};
+	for (const [key, value] of Object.entries(levels)) {
+		renamed[key.startsWith(`${oldId}/`) ? `${newId}/${key.slice(oldId.length + 1)}` : key] = value;
+	}
+	settings.modelThinkingLevels = renamed;
+	writeJson(settingsPath(), settings);
+
+	// 3. live registry — drop the old id, register the same config under the new id.
+	pi.unregisterProvider(oldId);
+	pi.registerProvider(newId, {
+		...(config.name ? { name: config.name } : {}),
+		...(config.baseUrl ? { baseUrl: config.baseUrl } : {}),
+		apiKey: config.apiKey ?? "",
+		api: config.api ?? "openai-completions",
+		authHeader: config.authHeader,
+		headers: config.headers,
+		models: config.models as never,
+	});
 }
 
 /** Batch-create model definitions that share one set of options. */
@@ -905,12 +960,7 @@ async function runModelManager(pi: ExtensionAPI, ctx: ExtensionContext): Promise
 		ctx.ui.notify(tr("需要交互式终端"), "warning");
 		return;
 	}
-	const providerIds = listProviderIds();
-	if (providerIds.length === 0) {
-		ctx.ui.notify(tr("尚无服务商，请先用 /setup-provider 添加"), "warning");
-		return;
-	}
-	const providerId = await ctx.ui.select(tr("管理模型：选择服务商"), providerIds);
+	let providerId = await pickProvider(ctx);
 	if (!providerId) return;
 
 	while (true) {
@@ -938,11 +988,27 @@ async function runModelManager(pi: ExtensionAPI, ctx: ExtensionContext): Promise
 		if (!action || action === tr("返回")) return;
 
 		if (action === tr("重命名服务商")) {
-			const newName = (await ctx.ui.input(tr("新的服务商显示名称"), config.name ?? providerId))?.trim();
-			if (!newName) continue;
-			config.name = newName;
-			persistProvider(pi, providerId, config);
-			ctx.ui.notify(tr`已将服务商 ${providerId} 重命名为 ${newName}`, "info");
+			const newIdInput = await ctx.ui.input(tr("新的服务商 ID（英文/数字/底线/连字号）"), providerId);
+			const newId: string = newIdInput?.trim() ?? "";
+			if (!newId) continue;
+			if (!/^[A-Za-z0-9_-]+$/.test(newId)) {
+				ctx.ui.notify(tr("服务商 ID 只能用英文、数字、底线与连字号"), "warning");
+				continue;
+			}
+			if (newId === providerId) continue;
+			const allIds = listProviderIds();
+			if (allIds.includes(newId)) {
+				ctx.ui.notify(tr`服务商 ${newId} 已存在`, "warning");
+				continue;
+			}
+			renameProvider(pi, providerId, newId, config);
+			ctx.ui.notify(
+				tr`已将服务商 ${providerId} 重命名为 ${newId}，模型引用与预设已同步；请用 /model 确认新 id`,
+				"info",
+			);
+			const next = await pickProvider(ctx);
+			if (!next) return;
+			providerId = next;
 			continue;
 		}
 

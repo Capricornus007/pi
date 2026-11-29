@@ -158,9 +158,12 @@ const dict: Record<Locale, Dict> = {
 		"服务商显示名称（可选，回车用默认）": "服務提供者顯示名稱 (可選，按 Enter 用預設)",
 		"7/7 支持的思考强度（可多选）": "7/7 支援的思考強度 (可多選)",
 		"批量设置：勾选支持的思考强度（可多选）": "批次設定：勾選支援的思考強度 (可多選)",
-		重命名服务商: "重新命名服務提供者",
-		新的服务商显示名称: "新的服務提供者顯示名稱",
-		"已将服务商 ${} 重命名为 ${}": "已將服務提供者 ${} 重新命名為 ${}",
+		重命名服务商: "重新命名服務提供者 ID",
+		"新的服务商 ID（英文/数字/底线/连字号）": "新的服務提供者 ID (英文/數字/底線/連字號)",
+		"服务商 ID 只能用英文、数字、底线与连字号": "服務提供者 ID 只能用英文、數字、底線與連字號",
+		"已将服务商 ${} 重命名为 ${}，模型引用与预设已同步；请用 /model 确认新 id":
+			"已將服務提供者 ${} 重新命名為 ${}，模型引用與預設已同步；請用 /model 確認新 ID",
+		"服务商 ${} 已存在": "服務提供者 ${} 已存在",
 	},
 	en: {
 		"1/7 选择服务商 / Custom URL": "1/7 Select provider / Custom URL",
@@ -288,9 +291,12 @@ const dict: Record<Locale, Dict> = {
 		"服务商显示名称（可选，回车用默认）": "Provider display name (optional, Enter to use default)",
 		"7/7 支持的思考强度（可多选）": "7/7 Supported reasoning levels (multi-select)",
 		"批量设置：勾选支持的思考强度（可多选）": "Batch: check supported reasoning levels (multi-select)",
-		重命名服务商: "Rename provider",
-		新的服务商显示名称: "New provider display name",
-		"已将服务商 ${} 重命名为 ${}": "Renamed provider ${} to ${}",
+		重命名服务商: "Rename provider ID",
+		"新的服务商 ID（英文/数字/底线/连字号）": "New provider ID (letters/digits/underscore/hyphen)",
+		"服务商 ID 只能用英文、数字、底线与连字号": "Provider ID may only contain letters, digits, underscore and hyphen",
+		"已将服务商 ${} 重命名为 ${}，模型引用与预设已同步；请用 /model 确认新 id":
+			"Renamed provider ${} to ${}; model references and defaults updated. Confirm with /model",
+		"服务商 ${} 已存在": "Provider ${} already exists",
 	},
 };
 
