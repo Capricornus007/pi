@@ -297,8 +297,29 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	const provider = providerOptions.find((p) => p.label === providerChoice);
 	if (!provider) return;
 
-	// Provider display name — this is the provider's own name shown in Pi's UI,
-	// NOT the model display name (which is asked in step 5).
+	// Provider id (the map key in models.json). Pi's UI shows THIS, not `name`.
+	// For a custom URL the user must choose it here, otherwise every custom
+	// provider collides on the literal id "custom".
+	let providerId: string = provider.id;
+	if (provider.id === "custom") {
+		while (true) {
+			const raw = (await ctx.ui.input(tr("1/7 服务商 ID（英文/数字/底线/连字号）"), "my-provider"))?.trim();
+			if (!raw) return;
+			if (!/^[A-Za-z0-9_-]+$/.test(raw)) {
+				ctx.ui.notify(tr("服务商 ID 只能用英文、数字、底线与连字号"), "warning");
+				continue;
+			}
+			if (listProviderIds().includes(raw)) {
+				ctx.ui.notify(tr`服务商 ${raw} 已存在，请换一个 ID`, "warning");
+				continue;
+			}
+			providerId = raw;
+			break;
+		}
+	}
+
+	// Provider display name — kept for schema completeness, but Pi's UI uses
+	// the id above. NOT the model display name (asked in step 5).
 	const providerName =
 		(await ctx.ui.input(tr("服务商显示名称（可选，回车用默认）"), provider.label))?.trim() || provider.label;
 
@@ -326,7 +347,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	// Step 3 — credential. Ask for the key BEFORE discovery so the model-list
 	// request can carry Authorization: Bearer (many gateways require auth even
 	// for GET /models; without it discovery always 401s).
-	const envName = `${provider.id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
+	const envName = `${providerId.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
 	const apiKeyChoice = await ctx.ui.select(tr("3/7 API Key 来源"), [
 		tr`环境变量 $${envName} (推荐)`,
 		tr("直接输入并写入 models.json"),
@@ -682,24 +703,24 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 		models: writtenModels,
 	};
 	// Drop undefined keys so the JSON stays schema-clean.
-	providers[provider.id] = JSON.parse(JSON.stringify(config)) as ProviderConfig;
+	providers[providerId] = JSON.parse(JSON.stringify(config)) as ProviderConfig;
 	models.$schema = SCHEMA_MODELS;
 	models.providers = providers;
 	writeJson(modelsPath(), models);
 
 	const settings = readJson(settingsPath());
 	settings.$schema = SCHEMA_SETTINGS;
-	settings.defaultProvider = provider.id;
-	settings.defaultModel = `${provider.id}/${modelId}`;
+	settings.defaultProvider = providerId;
+	settings.defaultModel = `${providerId}/${modelId}`;
 	settings.defaultThinkingLevel = thinking;
 	// Per-model thinking level (exact provider/modelId key) — Pi reads this at startup.
 	const modelThinkingLevels = (settings.modelThinkingLevels ?? {}) as Record<string, string>;
-	for (const id of modelIdsToWrite) modelThinkingLevels[`${provider.id}/${id}`] = thinking;
+	for (const id of modelIdsToWrite) modelThinkingLevels[`${providerId}/${id}`] = thinking;
 	settings.modelThinkingLevels = modelThinkingLevels;
 	writeJson(settingsPath(), settings);
 
 	// Register live so it takes effect without restart.
-	pi.registerProvider(provider.id, {
+	pi.registerProvider(providerId, {
 		...(providerName ? { name: providerName } : {}),
 		...(baseUrl ? { baseUrl } : {}),
 		apiKey: apiKeyRef,
@@ -737,8 +758,8 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 
 	ctx.ui.notify(
 		batchIds.length > 0
-			? tr`已写入 ${writtenModels.length} 个模型到 ${provider.id}；/model 选择 ${provider.id}/${modelId}`
-			: tr`已写入 ${modelsPath()} 与 ${settingsPath()}；/model 选择 ${provider.id}/${modelId}`,
+			? tr`已写入 ${writtenModels.length} 个模型到 ${providerId}；/model 选择 ${providerId}/${modelId}`
+			: tr`已写入 ${modelsPath()} 与 ${settingsPath()}；/model 选择 ${providerId}/${modelId}`,
 		"info",
 	);
 }
@@ -750,7 +771,10 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 
 const DONE_MARK = "✓ 完成";
 
-/** Reusable checkbox-style multi-select built on ctx.ui.select (no native multi-select API). */
+/**
+ * Checkbox-style multi-select using Pi's native checkbox dialog mode:
+ * Space toggles the highlighted row, Enter finishes. No enter-to-toggle loops.
+ */
 async function multiSelect<T extends string>(
 	ctx: ExtensionContext,
 	title: string,
@@ -759,17 +783,25 @@ async function multiSelect<T extends string>(
 ): Promise<T[] | undefined> {
 	if (options.length === 0) return [];
 	const selected = new Set<T>(initial.filter((value) => options.includes(value)));
-	while (true) {
-		const rows = options.map((o) => `${selected.has(o) ? tr("☑") : tr("☐")} ${o}`);
-		const pick = await ctx.ui.select(`${title}  (${selected.size}/${options.length})`, [...rows, tr(DONE_MARK)]);
-		if (!pick) return undefined;
-		if (pick === tr(DONE_MARK)) return [...selected];
-		const index = rows.indexOf(pick);
-		if (index < 0) return undefined;
-		const option = options[index];
-		if (selected.has(option)) selected.delete(option);
-		else selected.add(option);
-	}
+	const done = tr(DONE_MARK);
+	const pick = await ctx.ui.select(title, [...options, done], {
+		onToggle: (index) => {
+			const option = options[index];
+			if (option === undefined) return;
+			if (selected.has(option)) selected.delete(option);
+			else selected.add(option);
+		},
+		isChecked: (index) => {
+			const option = options[index];
+			return option !== undefined && selected.has(option);
+		},
+	});
+	if (!pick) return undefined;
+	if (pick === done) return [...selected];
+	const picked = pick as T;
+	if (selected.has(picked)) selected.delete(picked);
+	else selected.add(picked);
+	return [...selected];
 }
 
 /** Checkbox-style selection of which thinking levels a model supports. */

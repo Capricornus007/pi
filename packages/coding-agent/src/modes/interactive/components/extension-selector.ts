@@ -15,6 +15,9 @@ export interface ExtensionSelectorOptions {
 	timeout?: number;
 	onToggleToolsExpanded?: () => void;
 	description?: string;
+	/** Checkbox mode: Space toggles the highlighted row instead of confirming. */
+	onToggle?: (index: number) => void;
+	isChecked?: (index: number) => boolean;
 }
 
 export class ExtensionSelectorComponent extends Container {
@@ -27,6 +30,8 @@ export class ExtensionSelectorComponent extends Container {
 	private baseTitle: string;
 	private countdown: CountdownTimer | undefined;
 	private onToggleToolsExpanded: (() => void) | undefined;
+	private onToggle: ((index: number) => void) | undefined;
+	private isChecked: ((index: number) => boolean) | undefined;
 
 	constructor(
 		title: string,
@@ -41,6 +46,8 @@ export class ExtensionSelectorComponent extends Container {
 		this.onSelectCallback = onSelect;
 		this.onCancelCallback = onCancel;
 		this.onToggleToolsExpanded = opts?.onToggleToolsExpanded;
+		this.onToggle = opts?.onToggle;
+		this.isChecked = opts?.isChecked;
 		this.baseTitle = title;
 
 		this.addChild(new DynamicBorder());
@@ -70,7 +77,9 @@ export class ExtensionSelectorComponent extends Container {
 			new Text(
 				rawKeyHint("↑↓", t("navigate")) +
 					"  " +
-					keyHint("tui.select.confirm", t("select")) +
+					(this.onToggle
+						? rawKeyHint("space", t("toggle")) + "  " + keyHint("tui.select.confirm", t("finish"))
+						: keyHint("tui.select.confirm", t("select"))) +
 					"  " +
 					keyHint("tui.select.cancel", t("cancel")),
 				1,
@@ -96,9 +105,10 @@ export class ExtensionSelectorComponent extends Container {
 
 		for (let i = startIndex; i < endIndex; i++) {
 			const isSelected = i === this.selectedIndex;
+			const checkbox = this.isChecked ? `${this.isChecked(i) ? "☑" : "☐"} ` : "";
 			const text = isSelected
-				? theme.fg("accent", "→ ") + theme.fg("accent", this.options[i])
-				: `  ${theme.fg("text", this.options[i])}`;
+				? theme.fg("accent", "→ ") + theme.fg("accent", checkbox + this.options[i])
+				: `  ${theme.fg("text", checkbox + this.options[i])}`;
 			this.listContainer.addChild(new Text(text, 1, 0));
 		}
 
@@ -117,6 +127,9 @@ export class ExtensionSelectorComponent extends Container {
 			this.updateList();
 		} else if (kb.matches(keyData, "tui.select.down") || keyData === "j") {
 			this.selectedIndex = Math.min(this.options.length - 1, this.selectedIndex + 1);
+			this.updateList();
+		} else if (this.onToggle && keyData === " ") {
+			this.onToggle(this.selectedIndex);
 			this.updateList();
 		} else if (kb.matches(keyData, "tui.select.confirm") || keyData === "\n") {
 			const selected = this.options[this.selectedIndex];

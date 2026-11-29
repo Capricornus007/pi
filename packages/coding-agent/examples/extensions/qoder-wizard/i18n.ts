@@ -167,6 +167,8 @@ const dict: Record<Locale, Dict> = {
 		"☑ 批量勾选模型（空格多选）": "☑ 批次勾選模型 (空格多選)",
 		"4/7 批量勾选模型（可多选）": "4/7 批次勾選模型 (可多選)",
 		"已写入 ${} 个模型到 ${}；/model 选择 ${}/${}": "已寫入 ${} 個模型到 ${}；/model 選擇 ${}/${}",
+		"1/7 服务商 ID（英文/数字/底线/连字号）": "1/7 服務提供者 ID (英文/數字/底線/連字號)",
+		"服务商 ${} 已存在，请换一个 ID": "服務提供者 ${} 已存在，請換一個 ID",
 	},
 	en: {
 		"1/7 选择服务商 / Custom URL": "1/7 Select provider / Custom URL",
@@ -303,6 +305,8 @@ const dict: Record<Locale, Dict> = {
 		"☑ 批量勾选模型（空格多选）": "☑ Batch-check models (space to multi-select)",
 		"4/7 批量勾选模型（可多选）": "4/7 Batch-check models (multi-select)",
 		"已写入 ${} 个模型到 ${}；/model 选择 ${}/${}": "Wrote ${} models to ${}; pick ${}/${} with /model",
+		"1/7 服务商 ID（英文/数字/底线/连字号）": "1/7 Provider ID (letters/digits/underscore/hyphen)",
+		"服务商 ${} 已存在，请换一个 ID": "Provider ${} already exists; choose a different ID",
 	},
 };
 

@@ -53,6 +53,51 @@ describe("extension selector", () => {
 		expect(output).toContain("  (15/15)");
 	});
 
+	it("toggles a checkbox with Space without confirming the dialog", () => {
+		const checked = new Set<string>();
+		let selected: string | undefined;
+		let cancelled = false;
+		const selector = new ExtensionSelectorComponent(
+			"Pick models",
+			["model-a", "model-b"],
+			(option) => {
+				selected = option;
+			},
+			() => {
+				cancelled = true;
+			},
+			{
+				onToggle: (index) => {
+					const option = ["model-a", "model-b"][index];
+					if (checked.has(option)) checked.delete(option);
+					else checked.add(option);
+				},
+				isChecked: (index) => checked.has(["model-a", "model-b"][index]),
+			},
+		);
+
+		let output = render(selector);
+		expect(output).toContain("☐ model-a");
+		expect(output).toContain("space toggle");
+
+		// Space checks the highlighted row and must NOT confirm/cancel.
+		selector.handleInput(" ");
+		expect(selected).toBeUndefined();
+		expect(cancelled).toBe(false);
+		expect([...checked]).toEqual(["model-a"]);
+		output = render(selector);
+		expect(output).toContain("☑ model-a");
+
+		// Space again unchecks it.
+		selector.handleInput(" ");
+		expect([...checked]).toEqual([]);
+		expect(render(selector)).toContain("☐ model-a");
+
+		// Enter on a row still confirms.
+		selector.handleInput("\r");
+		expect(selected).toBe("model-a");
+	});
+
 	it("renders short and empty option lists without a scroll indicator", () => {
 		const shortOptions = ["option-1", "option-2", "option-3"];
 		const shortOutput = render(

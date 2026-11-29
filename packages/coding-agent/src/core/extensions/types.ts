@@ -123,6 +123,13 @@ export interface ExtensionUIDialogOptions {
 	 * Defaults to `"permission"` for `confirm()` and `"question"` for `select()` and `input()`.
 	 */
 	blockedKind?: NonNullable<ProgramStatus["kind"]>;
+	/**
+	 * Checkbox multi-select mode. When provided, Space toggles the highlighted
+	 * option instead of confirming, and `isChecked` controls the ☑/☐ marker.
+	 * Enter still confirms the dialog. Cancel still returns undefined.
+	 */
+	onToggle?: (index: number) => void;
+	isChecked?: (index: number) => boolean;
 }
 
 /** Placement for extension widgets. */
