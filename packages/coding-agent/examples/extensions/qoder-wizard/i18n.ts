@@ -164,6 +164,9 @@ const dict: Record<Locale, Dict> = {
 		"已将服务商 ${} 重命名为 ${}，模型引用与预设已同步；请用 /model 确认新 id":
 			"已將服務提供者 ${} 重新命名為 ${}，模型引用與預設已同步；請用 /model 確認新 ID",
 		"服务商 ${} 已存在": "服務提供者 ${} 已存在",
+		"☑ 批量勾选模型（空格多选）": "☑ 批次勾選模型 (空格多選)",
+		"4/7 批量勾选模型（可多选）": "4/7 批次勾選模型 (可多選)",
+		"已写入 ${} 个模型到 ${}；/model 选择 ${}/${}": "已寫入 ${} 個模型到 ${}；/model 選擇 ${}/${}",
 	},
 	en: {
 		"1/7 选择服务商 / Custom URL": "1/7 Select provider / Custom URL",
@@ -297,6 +300,9 @@ const dict: Record<Locale, Dict> = {
 		"已将服务商 ${} 重命名为 ${}，模型引用与预设已同步；请用 /model 确认新 id":
 			"Renamed provider ${} to ${}; model references and defaults updated. Confirm with /model",
 		"服务商 ${} 已存在": "Provider ${} already exists",
+		"☑ 批量勾选模型（空格多选）": "☑ Batch-check models (space to multi-select)",
+		"4/7 批量勾选模型（可多选）": "4/7 Batch-check models (multi-select)",
+		"已写入 ${} 个模型到 ${}；/model 选择 ${}/${}": "Wrote ${} models to ${}; pick ${}/${} with /model",
 	},
 };
 

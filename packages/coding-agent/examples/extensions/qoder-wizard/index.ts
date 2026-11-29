@@ -6,7 +6,8 @@
  *        provider -> custom URL -> model ID -> display name -> API style
  *        -> credential fields -> context window / thinking level
  *      With a [解析模型列表] step that fetches GET {baseUrl}/models and lets
- *      the user pick from the discovered catalogue (Pi refreshModels API).
+ *      the user pick from the discovered catalogue (Pi refreshModels API),
+ *      including a checkbox multi-select to add several models at once.
  *   2. Valid persistence to ~/.pi/agent/models.json (with $schema) and
  *      ~/.pi/agent/settings.json (defaultThinkingLevel), validated through
  *      Pi's own schemas before writing.
@@ -356,13 +357,25 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 		}
 	}
 
-	// Step 4 — model id (Qoder step 2 / 4 + our manual refresh button)
+	// Step 4 — model id (Qoder step 2 / 4 + our manual refresh button).
+	// Adds a checkbox multi-select so several models can be added in one pass.
+	const BATCH_PICK = tr("☑ 批量勾选模型（空格多选）");
+	let batchIds: string[] = [];
 	let modelId = "";
 	if (discovered.length > 0) {
-		const choices = [...discovered.map((m) => m.id), tr("↻ 重新解析模型列表"), tr("✎ 手动输入 model ID")];
+		const choices = [...discovered.map((m) => m.id), BATCH_PICK, tr("↻ 重新解析模型列表"), tr("✎ 手动输入 model ID")];
 		const picked = await ctx.ui.select(tr("4/7 选择模型"), choices);
 		if (!picked) return;
-		if (picked === tr("↻ 重新解析模型列表")) {
+		if (picked === BATCH_PICK) {
+			const checked = await multiSelect(
+				ctx,
+				tr("4/7 批量勾选模型（可多选）"),
+				discovered.map((m) => m.id),
+			);
+			if (!checked || checked.length === 0) return;
+			batchIds = checked;
+			modelId = checked[0];
+		} else if (picked === tr("↻ 重新解析模型列表")) {
 			try {
 				discovered = await fetchModelCatalogue(baseUrl, apiKeyRef, ctx.signal);
 				ctx.ui.notify(tr`重新解析到 ${discovered.length} 个模型`, "info");
@@ -373,11 +386,22 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 			const again = await ctx.ui.select(
 				tr("4/7 选择模型 (已刷新)"),
 				discovered.length
-					? [...discovered.map((m) => m.id), tr("✎ 手动输入 model ID")]
+					? [...discovered.map((m) => m.id), BATCH_PICK, tr("✎ 手动输入 model ID")]
 					: [tr("✎ 手动输入 model ID")],
 			);
 			if (!again) return;
-			modelId = again === tr("✎ 手动输入 model ID") ? "" : again;
+			if (again === BATCH_PICK) {
+				const checked = await multiSelect(
+					ctx,
+					tr("4/7 批量勾选模型（可多选）"),
+					discovered.map((m) => m.id),
+				);
+				if (!checked || checked.length === 0) return;
+				batchIds = checked;
+				modelId = checked[0];
+			} else {
+				modelId = again === tr("✎ 手动输入 model ID") ? "" : again;
+			}
 		} else if (picked === tr("✎ 手动输入 model ID")) {
 			modelId = "";
 		} else {
@@ -392,8 +416,12 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	// the values detected from /v1/models as defaults.
 	const discoveredModel = discovered.find((m) => m.id === modelId);
 
-	// Step 5 — display name (Qoder step 5, optional)
-	const displayName = (await ctx.ui.input(tr("5/7 显示名称 (可选，回车跳过)"), modelId))?.trim() || modelId;
+	// Step 5 — display name (Qoder step 5, optional). In batch mode each model
+	// keeps its own id as the name, so no single display name is asked.
+	const displayName =
+		batchIds.length > 0
+			? modelId
+			: (await ctx.ui.input(tr("5/7 显示名称 (可选，回车跳过)"), modelId))?.trim() || modelId;
 
 	// Step 6 — API style (Qoder step 6)
 	const styleChoice = await ctx.ui.select(
@@ -617,6 +645,32 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	const providers = (models.providers ?? {}) as Record<string, ProviderConfig>;
 
 	const compat = thinkingFormat ? { thinkingFormat } : undefined;
+	// Shared options above apply to every checked model. In batch mode each
+	// model keeps its own id/name and any per-model metadata detected from
+	// /v1/models; otherwise the single manual model is written as before.
+	const modelIdsToWrite = batchIds.length > 0 ? batchIds : [modelId];
+	const shared = {
+		api: style,
+		reasoning: selectedReasoning,
+		thinkingLevelMap,
+		input: inputModalities,
+		inputLimits,
+		cost,
+		promptCache,
+		samplingParams,
+		samplingParamsByThinkingLevel,
+		compat,
+	};
+	const writtenModels: ModelDefinition[] = modelIdsToWrite.map((id) => {
+		const meta = discovered.find((m) => m.id === id);
+		return {
+			...shared,
+			id,
+			name: batchIds.length > 0 ? id : displayName,
+			contextWindow: meta?.contextWindow ?? contextWindow,
+			maxTokens: meta?.maxTokens ?? maxTokens,
+		};
+	});
 	const config: ProviderConfig = {
 		name: providerName,
 		baseUrl: baseUrl || undefined,
@@ -625,24 +679,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 		authHeader,
 		headers: extraHeaders,
 		compat,
-		models: [
-			{
-				id: modelId,
-				name: displayName,
-				api: style,
-				reasoning: selectedReasoning,
-				thinkingLevelMap,
-				input: inputModalities,
-				inputLimits,
-				cost,
-				promptCache,
-				samplingParams,
-				samplingParamsByThinkingLevel,
-				compat,
-				contextWindow,
-				maxTokens,
-			},
-		],
+		models: writtenModels,
 	};
 	// Drop undefined keys so the JSON stays schema-clean.
 	providers[provider.id] = JSON.parse(JSON.stringify(config)) as ProviderConfig;
@@ -657,7 +694,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	settings.defaultThinkingLevel = thinking;
 	// Per-model thinking level (exact provider/modelId key) — Pi reads this at startup.
 	const modelThinkingLevels = (settings.modelThinkingLevels ?? {}) as Record<string, string>;
-	modelThinkingLevels[`${provider.id}/${modelId}`] = thinking;
+	for (const id of modelIdsToWrite) modelThinkingLevels[`${provider.id}/${id}`] = thinking;
 	settings.modelThinkingLevels = modelThinkingLevels;
 	writeJson(settingsPath(), settings);
 
@@ -698,7 +735,12 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 			: {}),
 	});
 
-	ctx.ui.notify(tr`已写入 ${modelsPath()} 与 ${settingsPath()}；/model 选择 ${provider.id}/${modelId}`, "info");
+	ctx.ui.notify(
+		batchIds.length > 0
+			? tr`已写入 ${writtenModels.length} 个模型到 ${provider.id}；/model 选择 ${provider.id}/${modelId}`
+			: tr`已写入 ${modelsPath()} 与 ${settingsPath()}；/model 选择 ${provider.id}/${modelId}`,
+		"info",
+	);
 }
 
 // ---------------------------------------------------------------------------
