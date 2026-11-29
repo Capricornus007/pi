@@ -10,7 +10,14 @@ import { join } from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkModel, deleteProvider, fetchModelCatalogue, renameProvider } from "./index.ts";
+import {
+	checkModel,
+	deleteProvider,
+	exportProviderFile,
+	fetchModelCatalogue,
+	importProviderFile,
+	renameProvider,
+} from "./index.ts";
 
 /**
  * Mirror of Pi's official ModelsConfigSchema (packages/coding-agent/src/core/
@@ -117,8 +124,10 @@ describe("qoder-wizard connectivity check", () => {
 		let seenVersion: string | undefined;
 		const server = createServer((req, res) => {
 			seenUrl = req.url ?? "";
-			seenKey = req.headers["x-api-key"];
-			seenVersion = req.headers["anthropic-version"];
+			seenKey = Array.isArray(req.headers["x-api-key"]) ? req.headers["x-api-key"][0] : req.headers["x-api-key"];
+			seenVersion = Array.isArray(req.headers["anthropic-version"])
+				? req.headers["anthropic-version"][0]
+				: req.headers["anthropic-version"];
 			let body = "";
 			req.on("data", (chunk) => {
 				body += chunk;
@@ -137,6 +146,34 @@ describe("qoder-wizard connectivity check", () => {
 			expect(seenUrl).toBe("/v1/messages");
 			expect(seenKey).toBe("sk-ant-test");
 			expect(seenVersion).toBe("2023-06-01");
+		} finally {
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+		}
+	});
+
+	it("google-generative-ai style posts to :generateContent with x-goog-api-key", async () => {
+		let seenUrl = "";
+		let seenKey: string | undefined;
+		const server = createServer((req, res) => {
+			seenUrl = req.url ?? "";
+			seenKey = Array.isArray(req.headers["x-goog-api-key"])
+				? req.headers["x-goog-api-key"][0]
+				: req.headers["x-goog-api-key"];
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end("{}");
+		});
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const addr = server.address();
+		if (!addr || typeof addr === "string") throw new Error("no addr");
+		try {
+			await checkModel(
+				`http://127.0.0.1:${addr.port}/v1beta`,
+				"goog-test",
+				"gemini-2.5-pro",
+				"google-generative-ai",
+			);
+			expect(seenUrl).toBe("/v1beta/models/gemini-2.5-pro:generateContent");
+			expect(seenKey).toBe("goog-test");
 		} finally {
 			await new Promise<void>((resolve) => server.close(() => resolve()));
 		}
@@ -487,6 +524,45 @@ describe("qoder-wizard config validity", () => {
 			expect(settings.modelThinkingLevels).toEqual({ "bailucode-1/m1": "high", "other/m2": "low" });
 			expect(unregistered).toEqual(["custom"]);
 			expect(registered).toEqual(["bailucode-1"]);
+		} finally {
+			if (prev === undefined) delete process.env.PI_AGENT_DIR;
+			else process.env.PI_AGENT_DIR = prev;
+		}
+	});
+
+	it("export/import round-trips a provider and rejects id conflicts", () => {
+		const dir = mkdtempSync(join(tmpdir(), "qoder-export-"));
+		const prev = process.env.PI_AGENT_DIR;
+		process.env.PI_AGENT_DIR = dir;
+		try {
+			const config = {
+				name: "exported-one",
+				baseUrl: "https://api.example.com/v1",
+				api: "openai-completions",
+				apiKey: "sk-export",
+				models: [
+					{
+						id: "m1",
+						name: "M1",
+						reasoning: true,
+						input: ["text"],
+						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+						contextWindow: 128000,
+						maxTokens: 8192,
+					},
+				],
+			};
+			const file = join(dir, "export.json");
+			exportProviderFile("exported-one", config as never, file);
+			const pi = {
+				registerProvider: () => {},
+				unregisterProvider: () => {},
+			} as unknown as Parameters<typeof importProviderFile>[0];
+
+			expect(importProviderFile(pi, file)).toEqual(["exported-one"]);
+			const models = JSON.parse(readFileSync(join(dir, "models.json"), "utf8"));
+			expect(models.providers["exported-one"].apiKey).toBe("sk-export");
+			expect(() => importProviderFile(pi, file)).toThrow(/conflicts: exported-one/);
 		} finally {
 			if (prev === undefined) delete process.env.PI_AGENT_DIR;
 			else process.env.PI_AGENT_DIR = prev;

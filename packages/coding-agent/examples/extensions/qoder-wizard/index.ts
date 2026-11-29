@@ -13,8 +13,8 @@
  *      Pi's own schemas before writing.
  *   3. /manage-models — wizard-based model manager: list / add one / batch add
  *      / batch delete / batch-edit supported thinking levels (multi-select),
- *      rename the provider display name, with live re-registration and valid
- *      persistence to models.json.
+ *      rename / export / import / delete providers, with live re-registration
+ *      and valid persistence to models.json.
  *   4. Loop guard on `tool_call`: warns on the 3rd identical call, blocks on
  *      the 5th with terminate, plus a global circuit breaker at 30 calls.
  *
@@ -281,8 +281,7 @@ export async function fetchModelCatalogue(
 // ---------------------------------------------------------------------------
 
 /**
- * Connectivity probe shaped for the chosen API style. Google's Generative AI
- * REST shape has no cheap OpenAI-like ping, so the caller skips it.
+ * Connectivity probe shaped for the chosen API style.
  */
 export async function checkModel(
 	baseUrl: string,
@@ -306,6 +305,10 @@ export async function checkModel(
 	if (style === "openai-responses") {
 		url = `${base}/responses`;
 		body = { model: modelId, input: "ping", max_output_tokens: 1, stream: false };
+	} else if (style === "google-generative-ai") {
+		url = `${base}/models/${encodeURIComponent(modelId)}:generateContent`;
+		headers = { "content-type": "application/json", "x-goog-api-key": apiKey };
+		body = { contents: [{ role: "user", parts: [{ text: "ping" }] }], generationConfig: { maxOutputTokens: 1 } };
 	} else if (style === "anthropic-messages") {
 		url = `${base}/messages`;
 		headers = {
@@ -708,8 +711,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	}
 
 	// checkModelOrThrow equivalent — only when we have a literal key to test with.
-	// Google's REST shape has no cheap ping, so the probe is skipped there.
-	if (baseUrl && literalKey && style !== "google-generative-ai") {
+	if (baseUrl && literalKey) {
 		try {
 			ctx.ui.setWorkingMessage(tr("验证模型连接…"));
 			await checkModel(baseUrl, literalKey, modelId, style, ctx.signal);
@@ -873,8 +875,9 @@ async function selectSupportedThinkingLevels(
 	ctx: ExtensionContext,
 	title: string,
 	inferred?: ThinkingLevel,
+	initial?: readonly ThinkingLevel[],
 ): Promise<ThinkingLevel[] | undefined> {
-	return multiSelect(ctx, title, [...THINKING_LEVELS], inferred ? [inferred] : []);
+	return multiSelect(ctx, title, [...THINKING_LEVELS], initial ?? (inferred ? [inferred] : []));
 }
 
 /** Identity map: every selected non-off level is offered under its own name. */
@@ -927,6 +930,28 @@ export function deleteProvider(pi: ExtensionAPI, id: string): void {
 	writeJson(settingsPath(), settings);
 
 	pi.unregisterProvider(id);
+}
+
+/** Write one provider to a standalone JSON file that importProviderFile can read. */
+export function exportProviderFile(providerId: string, config: ProviderConfig, path: string): void {
+	writeJson(path, { $schema: SCHEMA_MODELS, providers: { [providerId]: config } });
+}
+
+/**
+ * Import every provider from a standalone JSON file. Returns the imported ids.
+ * Existing ids are rejected wholesale so a partial import never overwrites work.
+ */
+export function importProviderFile(pi: ExtensionAPI, path: string): string[] {
+	const payload = readJson(path);
+	const imported = (payload.providers ?? {}) as Record<string, ProviderConfig>;
+	const ids = Object.keys(imported);
+	if (ids.length === 0) return [];
+	const conflicts = ids.filter((id) => listProviderIds().includes(id));
+	if (conflicts.length > 0) throw new Error(`conflicts: ${conflicts.join(", ")}`);
+	for (const [id, importedConfig] of Object.entries(imported)) {
+		persistProvider(pi, id, importedConfig);
+	}
+	return ids;
 }
 
 /** Provider ids currently in models.json (plus a "new provider" escape hatch). */
@@ -1163,10 +1188,45 @@ async function runModelManager(pi: ExtensionAPI, ctx: ExtensionContext): Promise
 			tr("删除模型（可多选）"),
 			tr("批量设置思考强度"),
 			tr("重命名服务商"),
+			tr("导出服务商"),
+			tr("导入服务商"),
 			tr("删除服务商"),
 			tr("返回"),
 		]);
 		if (!action || action === tr("返回")) return;
+
+		if (action === tr("导出服务商")) {
+			const path = (
+				await ctx.ui.input(tr("导出路径（写入一个 provider 的 JSON 文件）"), `${providerId}.json`)
+			)?.trim();
+			if (!path) continue;
+			try {
+				exportProviderFile(providerId, config, path);
+				ctx.ui.notify(tr`已导出服务商 ${providerId} 到 ${path}`, "info");
+			} catch (error) {
+				ctx.ui.notify(tr`导出失败：${error instanceof Error ? error.message : String(error)}`, "warning");
+			}
+			continue;
+		}
+
+		if (action === tr("导入服务商")) {
+			const path = (await ctx.ui.input(tr("导入路径（含 providers 的 JSON 文件）"), "provider.json"))?.trim();
+			if (!path) continue;
+			try {
+				const ids = importProviderFile(pi, path);
+				if (ids.length === 0) {
+					ctx.ui.notify(tr("文件里没有 providers"), "warning");
+					continue;
+				}
+				ctx.ui.notify(tr`已导入 ${ids.length} 个服务商：${ids.join(", ")}`, "info");
+				const next = await pickProvider(ctx);
+				if (!next) return;
+				providerId = next;
+			} catch (error) {
+				ctx.ui.notify(tr`导入失败：${error instanceof Error ? error.message : String(error)}`, "warning");
+			}
+			continue;
+		}
 
 		if (action === tr("删除服务商")) {
 			const ok = await ctx.ui.confirm(tr("确认删除服务商"), tr`将删除服务商 ${providerId} 及其全部模型，确定吗？`);
@@ -1427,8 +1487,9 @@ async function addSingleModelToProvider(
 }
 
 /**
- * Edit an existing model's display name / context window / max output tokens.
- * Each prompt is pre-filled with the current value; Enter keeps it.
+ * Edit an existing model's display name / context window / max output tokens,
+ * and supported thinking levels. Each numeric prompt is pre-filled with the
+ * current value; Enter keeps it.
  */
 async function editModelInProvider(
 	pi: ExtensionAPI,
@@ -1451,14 +1512,31 @@ async function editModelInProvider(
 	const maxRaw = await ctx.ui.input(tr("输入最大输出 tokens"), String(def.maxTokens));
 	const maxTokens = Number.parseInt(maxRaw ?? "", 10) || def.maxTokens;
 
-	if (name === def.name && contextWindow === def.contextWindow && maxTokens === def.maxTokens) {
+	const currentLevels = THINKING_LEVELS.filter(
+		(level) => def.thinkingLevelMap?.[level] !== null && def.thinkingLevelMap?.[level] !== undefined,
+	);
+	const supported = await selectSupportedThinkingLevels(ctx, tr("编辑：勾选支持的思考强度"), undefined, currentLevels);
+	if (!supported) return;
+	const levelMap = buildThinkingLevelMap(supported);
+	const reasoning = hasReasoning(levelMap);
+
+	const levelsChanged =
+		supported.length !== currentLevels.length || supported.some((level) => !currentLevels.includes(level));
+	if (name === def.name && contextWindow === def.contextWindow && maxTokens === def.maxTokens && !levelsChanged) {
 		ctx.ui.notify(tr("没有变更"), "info");
 		return;
 	}
 	def.name = name;
 	def.contextWindow = contextWindow;
 	def.maxTokens = maxTokens;
+	def.reasoning = reasoning;
+	def.thinkingLevelMap = levelMap;
 	persistProvider(pi, providerId, config);
+	const settings = readJson(settingsPath());
+	const levels = (settings.modelThinkingLevels ?? {}) as Record<string, string>;
+	levels[`${providerId}/${def.id}`] = defaultThinkingFrom(supported);
+	settings.modelThinkingLevels = levels;
+	writeJson(settingsPath(), settings);
 	ctx.ui.notify(tr`已更新模型 ${def.id}`, "info");
 }
 
