@@ -1187,6 +1187,7 @@ async function runModelManager(pi: ExtensionAPI, ctx: ExtensionContext): Promise
 			tr("编辑模型"),
 			tr("删除模型（可多选）"),
 			tr("批量设置思考强度"),
+			tr("编辑服务商"),
 			tr("重命名服务商"),
 			tr("导出服务商"),
 			tr("导入服务商"),
@@ -1245,6 +1246,11 @@ async function runModelManager(pi: ExtensionAPI, ctx: ExtensionContext): Promise
 				continue;
 			}
 			await editModelInProvider(pi, ctx, providerId, config);
+			continue;
+		}
+
+		if (action === tr("编辑服务商")) {
+			await editProviderConfig(pi, ctx, providerId, config);
 			continue;
 		}
 
@@ -1484,6 +1490,111 @@ async function addSingleModelToProvider(
 	settings.modelThinkingLevels = levels;
 	writeJson(settingsPath(), settings);
 	ctx.ui.notify(tr`已添加模型 ${modelId} 到 ${providerId}`, "info");
+}
+
+/**
+ * Provider-level edit: Base URL / API key / API style / extra headers /
+ * thinkingFormat. Unlike editModelInProvider (per-model metadata), this changes
+ * the provider entry itself and re-registers it so all models move with it.
+ * Each prompt is pre-filled with the current value; Enter keeps it.
+ */
+async function editProviderConfig(
+	pi: ExtensionAPI,
+	ctx: ExtensionContext,
+	providerId: string,
+	config: ProviderConfig,
+): Promise<void> {
+	const fields = await ctx.ui.select(tr("编辑服务商：选择字段"), [
+		`${tr("Base URL")}：${config.baseUrl || tr("未设置")}`,
+		`${tr("API key")}：${config.apiKey ? `***${config.apiKey.slice(-4)}` : tr("未设置")}`,
+		`${tr("API 格式")}：${config.api || tr("未设置")}`,
+		`${tr("额外请求头")}：${config.headers ? Object.keys(config.headers).length + tr(" 项") : tr("未设置")}`,
+		`${tr("thinking 格式")}：${config.compat?.thinkingFormat ?? tr("自动检测")}`,
+	]);
+	if (!fields) return;
+
+	let changed = false;
+	if (fields.startsWith(tr("Base URL"))) {
+		const raw = (await ctx.ui.input(tr("输入 Base URL (http/https)"), config.baseUrl ?? ""))?.trim();
+		if (raw && URL_RE.test(raw) && raw !== config.baseUrl) {
+			config.baseUrl = raw.replace(/\/+$/, "");
+			changed = true;
+		}
+	} else if (fields.startsWith(tr("API key"))) {
+		const raw = (await ctx.ui.input(tr("输入 API key"), config.apiKey ?? ""))?.trim();
+		if (raw && raw !== config.apiKey) {
+			config.apiKey = raw;
+			changed = true;
+		}
+	} else if (fields.startsWith(tr("API 格式"))) {
+		const styleChoice = await ctx.ui.select(
+			tr("6/7 API 格式"),
+			API_STYLES.map((s) => s.label),
+		);
+		if (styleChoice) {
+			const style = API_STYLES.find((s) => s.label === styleChoice)?.id;
+			if (style && style !== config.api) {
+				config.api = style;
+				// Per-model api follows the provider unless a model overrides it.
+				for (const m of config.models ?? []) m.api = style;
+				changed = true;
+			}
+		}
+	} else if (fields.startsWith(tr("额外请求头"))) {
+		const current = Object.entries(config.headers ?? {})
+			.map(([k, v]) => `${k}:${v}`)
+			.join(",");
+		const raw = (await ctx.ui.input(tr("额外请求头（格式 K:V,K:V，回车清空）"), current))?.trim();
+		const headers: Record<string, string> = {};
+		for (const pair of raw?.split(",") ?? []) {
+			const idx = pair.indexOf(":");
+			if (idx > 0) headers[pair.slice(0, idx).trim()] = pair.slice(idx + 1).trim();
+		}
+		config.headers = Object.keys(headers).length > 0 ? headers : undefined;
+		changed = true;
+	} else if (fields.startsWith(tr("thinking 格式"))) {
+		const formatChoice = await ctx.ui.select(tr("thinking 格式"), [
+			tr("默认（Pi 按 URL 自动检测）"),
+			"openai — reasoning_effort",
+			"deepseek — thinking.type + reasoning_effort",
+			"qwen — enable_thinking",
+			"qwen-chat-template — chat_template_kwargs",
+			"zai — thinking.type",
+			"openrouter — reasoning.effort",
+			"together — reasoning.enabled",
+			"baseten — chat_template_args",
+			"chat-template — chat_template_kwargs",
+			tr("string-thinking — 顶层 thinking"),
+		]);
+		if (formatChoice) {
+			const fmt = formatChoice.split(" — ")[0];
+			const compat = { ...(config.compat ?? {}) };
+			if (fmt === tr("默认（Pi 按 URL 自动检测）")) {
+				delete compat.thinkingFormat;
+				config.compat = Object.keys(compat).length > 0 ? compat : undefined;
+			} else {
+				compat.thinkingFormat = fmt as ThinkingFormat;
+				config.compat = compat;
+			}
+			// Keep models in sync (Pi merges provider compat into each model).
+			for (const m of config.models ?? []) {
+				if (fmt === tr("默认（Pi 按 URL 自动检测）")) {
+					m.compat = m.compat ? { ...m.compat } : undefined;
+					delete m.compat?.thinkingFormat;
+				} else {
+					m.compat = { ...(m.compat ?? {}), thinkingFormat: fmt as ThinkingFormat };
+				}
+			}
+			changed = true;
+		}
+	}
+
+	if (!changed) {
+		ctx.ui.notify(tr("没有变更"), "info");
+		return;
+	}
+	persistProvider(pi, providerId, config);
+	ctx.ui.notify(tr`已更新服务商 ${providerId} 的设置`, "info");
 }
 
 /**
