@@ -318,10 +318,10 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 		}
 	}
 
-	// Provider display name — kept for schema completeness, but Pi's UI uses
-	// the id above. NOT the model display name (asked in step 5).
-	const providerName =
-		(await ctx.ui.input(tr("服务商显示名称（可选，回车用默认）"), provider.label))?.trim() || provider.label;
+	// Display name equals the id — one answer, no second prompt. Pi's UI shows
+	// the id anyway (getProviderDisplayName has no callers), so asking for a
+	// separate name only produced a value nobody reads.
+	const providerName = providerId;
 
 	// Step 2 — base URL (Qoder step 3)
 	let baseUrl = "";
