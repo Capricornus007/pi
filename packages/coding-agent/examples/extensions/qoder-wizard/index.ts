@@ -208,12 +208,14 @@ export async function fetchModelCatalogue(
 	const rows = payload.data;
 	if (!Array.isArray(rows)) throw new Error("response has no data[] array");
 	const result: DiscoveredModel[] = [];
-	// Different gateways expose limits under different names. Read from both the
-	// top-level row and a nested meta object, covering the common spellings.
+	// Different gateways expose limits under different names and at different
+	// depths. Check every known location (row, row.meta, row.metadata) and
+	// accept both numbers and numeric strings.
 	const numField = (obj: Record<string, unknown>, names: string[]): number | undefined => {
 		for (const name of names) {
 			const value = obj[name];
-			if (typeof value === "number" && Number.isFinite(value) && value > 0) return value;
+			const num = typeof value === "number" ? value : typeof value === "string" ? Number(value) : NaN;
+			if (Number.isFinite(num) && num > 0) return Math.floor(num);
 		}
 		return undefined;
 	};
@@ -222,7 +224,10 @@ export async function fetchModelCatalogue(
 		"context_window",
 		"context_length",
 		"contextLength",
+		"contextSize",
 		"max_model_len",
+		"max_context_length",
+		"maxContextLength",
 		"maxContext",
 		"max_context",
 		"num_ctx",
@@ -234,13 +239,38 @@ export async function fetchModelCatalogue(
 		"max_output_tokens",
 		"max_completion_tokens",
 		"max_output",
+		"maxGeneratedTokens",
+		"outputTokenLimit",
 	];
+	const nestedObjects = (row: Record<string, unknown>): Record<string, unknown>[] => {
+		const out: Record<string, unknown>[] = [row];
+		for (const key of ["meta", "metadata", "limits", "capabilities"]) {
+			const value = row[key];
+			if (value && typeof value === "object" && !Array.isArray(value)) {
+				out.push(value as Record<string, unknown>);
+			}
+		}
+		return out;
+	};
 	for (const row of rows) {
 		const id = typeof row.id === "string" ? row.id : undefined;
 		if (!id) continue;
-		const meta = row.meta && typeof row.meta === "object" ? (row.meta as Record<string, unknown>) : {};
-		const contextWindow = numField(meta, CONTEXT_KEYS) ?? numField(row, CONTEXT_KEYS);
-		const maxTokens = numField(meta, MAXTOKENS_KEYS) ?? numField(row, MAXTOKENS_KEYS);
+		const objects = nestedObjects(row);
+		let contextWindow: number | undefined;
+		let maxTokens: number | undefined;
+		for (const obj of objects) {
+			contextWindow ??= numField(obj, CONTEXT_KEYS);
+			maxTokens ??= numField(obj, MAXTOKENS_KEYS);
+		}
+		// Last resort: infer a plausible window from the model id (e.g. "...-128k").
+		if (contextWindow === undefined) {
+			const match = id.toLowerCase().match(/(?:^|[^0-9])(\d+(?:\.\d+)?)\s*([km])(?:[^a-z]|$)/);
+			if (match) {
+				const amount = Number.parseFloat(match[1]);
+				const window = Math.round(amount * (match[2] === "m" ? 1_000_000 : 1_000));
+				if (window > 0) contextWindow = window;
+			}
+		}
 		result.push({ id, contextWindow, maxTokens });
 	}
 	return result;
@@ -455,15 +485,18 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	// Step 7 — model options. Like the model list, prefer values detected from
 	// /v1/models and let the user override each one manually.
 	const detectedContext = discoveredModel?.contextWindow;
+	const contextAutoLabel = detectedContext
+		? tr`✓ 自动检测 ${detectedContext} tokens`
+		: tr("✓ 自动检测（服务商未提供，用 128K）");
 	const contextChoice = await ctx.ui.select(tr("7/7 上下文窗口"), [
-		...(detectedContext ? [tr`✓ 自动检测 ${detectedContext} tokens`] : []),
+		contextAutoLabel,
 		...CONTEXT_WINDOWS.map((c) => c.label),
 		tr("✎ 手动输入"),
 	]);
 	if (!contextChoice) return;
 	let contextWindow: number;
-	if (detectedContext && contextChoice === tr`✓ 自动检测 ${detectedContext} tokens`) {
-		contextWindow = detectedContext;
+	if (contextChoice === contextAutoLabel) {
+		contextWindow = detectedContext ?? 128_000;
 	} else if (contextChoice === tr("✎ 手动输入")) {
 		const raw = await ctx.ui.input(tr("输入上下文窗口 tokens"), tr("例如 128000"));
 		contextWindow = Number.parseInt(raw ?? "", 10) || 128_000;
@@ -483,11 +516,27 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	const thinking = defaultThinkingFrom(supportedLevels, inferredThinking);
 
 	const detectedMax = discoveredModel?.maxTokens;
-	const maxTokensInput = await ctx.ui.input(
-		detectedMax ? tr`7/7 最大输出 tokens (检测值 ${detectedMax}，回车采用)` : tr("7/7 最大输出 tokens (回车=16384)"),
-		String(detectedMax ?? 16384),
-	);
-	const maxTokens = Number.parseInt(maxTokensInput ?? "", 10) || detectedMax || 16384;
+	const maxAutoLabel = detectedMax ? tr`✓ 自动检测 ${detectedMax} tokens` : tr("✓ 自动检测（服务商未提供，用 16384）");
+	const maxChoice = await ctx.ui.select(tr("7/7 最大输出 tokens"), [
+		maxAutoLabel,
+		"4096",
+		"8192",
+		"16384",
+		"32768",
+		"65536",
+		"131072",
+		tr("✎ 手动输入"),
+	]);
+	if (!maxChoice) return;
+	let maxTokens: number;
+	if (maxChoice === maxAutoLabel) {
+		maxTokens = detectedMax ?? 16384;
+	} else if (maxChoice === tr("✎ 手动输入")) {
+		const raw = await ctx.ui.input(tr("输入最大输出 tokens"), tr("例如 16384"));
+		maxTokens = Number.parseInt(raw ?? "", 10) || 16384;
+	} else {
+		maxTokens = Number.parseInt(maxChoice, 10) || 16384;
+	}
 
 	// ---- Advanced options (Pi supports far more than Qoder's 9 steps) ----
 	const advanced = await ctx.ui.confirm(
@@ -948,27 +997,40 @@ async function batchAddModels(
 	if (!picked || picked.length === 0) return;
 
 	const detectedContext = catalogue.find((m) => m.id === picked[0])?.contextWindow;
+	const contextAutoLabel = detectedContext
+		? tr`✓ 自动检测 ${detectedContext} tokens`
+		: tr("✓ 自动检测（服务商未提供，用 128K）");
 	const contextChoice = await ctx.ui.select(tr("批量：上下文窗口"), [
-		...(detectedContext ? [tr`✓ 自动检测 ${detectedContext} tokens`] : []),
+		contextAutoLabel,
 		...CONTEXT_WINDOWS.map((c) => c.label),
 		tr("✎ 手动输入"),
 	]);
 	if (!contextChoice) return;
 	let contextWindow: number;
-	if (detectedContext && contextChoice === tr`✓ 自动检测 ${detectedContext} tokens`) contextWindow = detectedContext;
+	if (contextChoice === contextAutoLabel) contextWindow = detectedContext ?? 128_000;
 	else if (contextChoice === tr("✎ 手动输入"))
 		contextWindow =
 			Number.parseInt((await ctx.ui.input(tr("输入上下文窗口 tokens"), tr("例如 128000"))) ?? "", 10) || 128_000;
 	else contextWindow = CONTEXT_WINDOWS.find((c) => c.label === contextChoice)?.tokens ?? 128_000;
 
 	const detectedMax = catalogue.find((m) => m.id === picked[0])?.maxTokens;
-	const maxTokensInput = await ctx.ui.input(
-		detectedMax
-			? tr`批量：最大输出 tokens (检测值 ${detectedMax}，回车采用)`
-			: tr("批量：最大输出 tokens (回车=16384)"),
-		String(detectedMax ?? 16384),
-	);
-	const maxTokens = Number.parseInt(maxTokensInput ?? "", 10) || detectedMax || 16384;
+	const maxAutoLabel = detectedMax ? tr`✓ 自动检测 ${detectedMax} tokens` : tr("✓ 自动检测（服务商未提供，用 16384）");
+	const maxChoice = await ctx.ui.select(tr("批量：最大输出 tokens"), [
+		maxAutoLabel,
+		"4096",
+		"8192",
+		"16384",
+		"32768",
+		"65536",
+		"131072",
+		tr("✎ 手动输入"),
+	]);
+	if (!maxChoice) return;
+	let maxTokens: number;
+	if (maxChoice === maxAutoLabel) maxTokens = detectedMax ?? 16384;
+	else if (maxChoice === tr("✎ 手动输入"))
+		maxTokens = Number.parseInt((await ctx.ui.input(tr("输入最大输出 tokens"), tr("例如 16384"))) ?? "", 10) || 16384;
+	else maxTokens = Number.parseInt(maxChoice, 10) || 16384;
 
 	// Batch thinking levels: pick which Pi levels the batch supports.
 	const levelChoices = await multiSelect(ctx, tr("批量：选择支持的思考强度"), [...THINKING_LEVELS]);
@@ -1224,15 +1286,18 @@ async function addSingleModelToProvider(
 	if (!modelId) return;
 	const name = ((await ctx.ui.input(tr("5/7 显示名称 (可选，回车跳过)"), modelId)) ?? "").trim() || modelId;
 	const meta = discovered.find((m) => m.id === modelId);
+	const contextAutoLabel = meta?.contextWindow
+		? tr`✓ 自动检测 ${meta.contextWindow} tokens`
+		: tr("✓ 自动检测（服务商未提供，用 128K）");
 	const contextChoice = await ctx.ui.select(tr("7/7 上下文窗口"), [
-		...(meta?.contextWindow ? [tr`✓ 自动检测 ${meta.contextWindow} tokens`] : []),
+		contextAutoLabel,
 		...CONTEXT_WINDOWS.map((c) => c.label),
 		tr("✎ 手动输入"),
 	]);
 	if (!contextChoice) return;
 	const contextWindow =
-		meta?.contextWindow && contextChoice === tr`✓ 自动检测 ${meta.contextWindow} tokens`
-			? meta.contextWindow
+		contextChoice === contextAutoLabel
+			? (meta?.contextWindow ?? 128_000)
 			: contextChoice === tr("✎ 手动输入")
 				? Number.parseInt((await ctx.ui.input(tr("输入上下文窗口 tokens"), tr("例如 128000"))) ?? "", 10) || 128_000
 				: (CONTEXT_WINDOWS.find((c) => c.label === contextChoice)?.tokens ?? 128_000);
@@ -1242,13 +1307,26 @@ async function addSingleModelToProvider(
 	const levelMap = buildThinkingLevelMap(supported);
 	const reasoning = hasReasoning(levelMap);
 	const level = defaultThinkingFrom(supported, inferred);
-	const maxInput = await ctx.ui.input(
-		meta?.maxTokens
-			? tr`7/7 最大输出 tokens (检测值 ${meta.maxTokens}，回车采用)`
-			: tr("7/7 最大输出 tokens (回车=16384)"),
-		String(meta?.maxTokens ?? 16384),
-	);
-	const maxTokens = Number.parseInt(maxInput ?? "", 10) || meta?.maxTokens || 16384;
+	const maxAutoLabel = meta?.maxTokens
+		? tr`✓ 自动检测 ${meta.maxTokens} tokens`
+		: tr("✓ 自动检测（服务商未提供，用 16384）");
+	const maxChoice = await ctx.ui.select(tr("7/7 最大输出 tokens"), [
+		maxAutoLabel,
+		"4096",
+		"8192",
+		"16384",
+		"32768",
+		"65536",
+		"131072",
+		tr("✎ 手动输入"),
+	]);
+	if (!maxChoice) return;
+	const maxTokens =
+		maxChoice === maxAutoLabel
+			? (meta?.maxTokens ?? 16384)
+			: maxChoice === tr("✎ 手动输入")
+				? Number.parseInt((await ctx.ui.input(tr("输入最大输出 tokens"), tr("例如 16384"))) ?? "", 10) || 16384
+				: Number.parseInt(maxChoice, 10) || 16384;
 
 	const def: ModelDefinition = {
 		id: modelId,

@@ -193,6 +193,39 @@ describe("qoder-wizard model metadata autodetection", () => {
 			await new Promise<void>((resolve) => server.close(() => resolve()));
 		}
 	});
+
+	it("reads nested metadata, numeric strings, and infers a window from the model id", async () => {
+		const server = createServer((req, res) => {
+			if (req.url === "/v1/models") {
+				res.writeHead(200, { "content-type": "application/json" });
+				res.end(
+					JSON.stringify({
+						data: [
+							{ id: "model-x", metadata: { context_length: "200000", max_output_tokens: "16000" } },
+							{ id: "model-y", limits: { maxContextLength: 65536 }, capabilities: { maxOutputTokens: 4096 } },
+							{ id: "big-model-128k" },
+						],
+					}),
+				);
+				return;
+			}
+			res.writeHead(404);
+			res.end();
+		});
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const addr = server.address();
+		if (!addr || typeof addr === "string") throw new Error("no addr");
+		try {
+			const models = await fetchModelCatalogue(`http://127.0.0.1:${addr.port}/v1`);
+			expect(models).toEqual([
+				{ id: "model-x", contextWindow: 200000, maxTokens: 16000 },
+				{ id: "model-y", contextWindow: 65536, maxTokens: 4096 },
+				{ id: "big-model-128k", contextWindow: 128000, maxTokens: undefined },
+			]);
+		} finally {
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+		}
+	});
 });
 
 describe("qoder-wizard config validity", () => {

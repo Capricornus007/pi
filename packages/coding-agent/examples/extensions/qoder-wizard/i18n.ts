@@ -168,6 +168,12 @@ const dict: Record<Locale, Dict> = {
 		"已写入 ${} 个模型到 ${}；/model 选择 ${}/${}": "已寫入 ${} 個模型到 ${}；/model 選擇 ${}/${}",
 		"1/7 服务商 ID（英文/数字/底线/连字号）": "1/7 服務提供者 ID (英文/數字/底線/連字號)",
 		"服务商 ${} 已存在，请换一个 ID": "服務提供者 ${} 已存在，請換一個 ID",
+		"✓ 自动检测（服务商未提供，用 128K）": "✓ 自動檢測 (服務提供者未提供，用 128K)",
+		"✓ 自动检测（服务商未提供，用 16384）": "✓ 自動檢測 (服務提供者未提供，用 16384)",
+		"7/7 最大输出 tokens": "7/7 最大輸出 tokens",
+		"输入最大输出 tokens": "輸入最大輸出 tokens",
+		"例如 16384": "例如 16384",
+		"批量：最大输出 tokens": "批次：最大輸出 tokens",
 	},
 	en: {
 		"1/7 选择服务商 / Custom URL": "1/7 Select provider / Custom URL",
@@ -305,6 +311,12 @@ const dict: Record<Locale, Dict> = {
 		"已写入 ${} 个模型到 ${}；/model 选择 ${}/${}": "Wrote ${} models to ${}; pick ${}/${} with /model",
 		"1/7 服务商 ID（英文/数字/底线/连字号）": "1/7 Provider ID (letters/digits/underscore/hyphen)",
 		"服务商 ${} 已存在，请换一个 ID": "Provider ${} already exists; choose a different ID",
+		"✓ 自动检测（服务商未提供，用 128K）": "✓ Auto-detect (provider did not report; use 128K)",
+		"✓ 自动检测（服务商未提供，用 16384）": "✓ Auto-detect (provider did not report; use 16384)",
+		"7/7 最大输出 tokens": "7/7 Max output tokens",
+		"输入最大输出 tokens": "Enter max output tokens",
+		"例如 16384": "e.g. 16384",
+		"批量：最大输出 tokens": "Batch: max output tokens",
 	},
 };
 
