@@ -312,4 +312,34 @@ describe("qoder-wizard config validity", () => {
 		};
 		expect(Value.Check(WizardOutputSchema, config)).toBe(true);
 	});
+
+	it("custom provider display name coexists with multi-select reasoning levels", () => {
+		// The provider `name` is the provider's own UI name (not the model name),
+		// and several reasoning levels can be enabled on the same model at once.
+		const config = {
+			$schema: "https://pi.dev/schemas/models.schema.json",
+			providers: {
+				agentrouter: {
+					name: "My Agent Router",
+					baseUrl: "https://agentrouter.org/v1",
+					api: "openai-completions",
+					apiKey: "$PI_GATEWAY_API_KEY",
+					models: [
+						{
+							id: "gpt-4o",
+							name: "GPT-4o",
+							api: "openai-completions",
+							reasoning: true,
+							thinkingLevelMap: { minimal: "minimal", low: "low", medium: "medium", high: "high" },
+							input: ["text"],
+							cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+							contextWindow: 128000,
+							maxTokens: 16384,
+						},
+					],
+				},
+			},
+		};
+		expect(Value.Check(WizardOutputSchema, config)).toBe(true);
+	});
 });

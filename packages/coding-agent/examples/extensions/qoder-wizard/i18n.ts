@@ -155,6 +155,12 @@ const dict: Record<Locale, Dict> = {
 		"已删除 ${} 个模型": "已刪除 ${} 個模型",
 		"已将 ${} 个模型的思考强度设为 ${}": "已將 ${} 個模型的思考強度設為 ${}",
 		"已添加模型 ${} 到 ${}": "已新增模型 ${} 到 ${}",
+		"服务商显示名称（可选，回车用默认）": "服務提供者顯示名稱 (可選，按 Enter 用預設)",
+		"7/7 支持的思考强度（可多选）": "7/7 支援的思考強度 (可多選)",
+		"批量设置：勾选支持的思考强度（可多选）": "批次設定：勾選支援的思考強度 (可多選)",
+		重命名服务商: "重新命名服務提供者",
+		新的服务商显示名称: "新的服務提供者顯示名稱",
+		"已将服务商 ${} 重命名为 ${}": "已將服務提供者 ${} 重新命名為 ${}",
 	},
 	en: {
 		"1/7 选择服务商 / Custom URL": "1/7 Select provider / Custom URL",
@@ -279,6 +285,12 @@ const dict: Record<Locale, Dict> = {
 		"已删除 ${} 个模型": "Deleted ${} models",
 		"已将 ${} 个模型的思考强度设为 ${}": "Set reasoning level to ${} for ${} models",
 		"已添加模型 ${} 到 ${}": "Added model ${} to ${}",
+		"服务商显示名称（可选，回车用默认）": "Provider display name (optional, Enter to use default)",
+		"7/7 支持的思考强度（可多选）": "7/7 Supported reasoning levels (multi-select)",
+		"批量设置：勾选支持的思考强度（可多选）": "Batch: check supported reasoning levels (multi-select)",
+		重命名服务商: "Rename provider",
+		新的服务商显示名称: "New provider display name",
+		"已将服务商 ${} 重命名为 ${}": "Renamed provider ${} to ${}",
 	},
 };
 

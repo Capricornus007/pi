@@ -11,8 +11,9 @@
  *      ~/.pi/agent/settings.json (defaultThinkingLevel), validated through
  *      Pi's own schemas before writing.
  *   3. /manage-models — wizard-based model manager: list / add one / batch add
- *      / batch delete / batch-edit supported thinking levels, with live
- *      re-registration and valid persistence to models.json.
+ *      / batch delete / batch-edit supported thinking levels (multi-select),
+ *      rename the provider display name, with live re-registration and valid
+ *      persistence to models.json.
  *   4. Loop guard on `tool_call`: warns on the 3rd identical call, blocks on
  *      the 5th with terminate, plus a global circuit breaker at 30 calls.
  *
@@ -295,6 +296,11 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	const provider = providerOptions.find((p) => p.label === providerChoice);
 	if (!provider) return;
 
+	// Provider display name — this is the provider's own name shown in Pi's UI,
+	// NOT the model display name (which is asked in step 5).
+	const providerName =
+		(await ctx.ui.input(tr("服务商显示名称（可选，回车用默认）"), provider.label))?.trim() || provider.label;
+
 	// Step 2 — base URL (Qoder step 3)
 	let baseUrl = "";
 	if (provider.id === "custom") {
@@ -417,14 +423,15 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	}
 
 	const inferredThinking = inferThinkingLevel(modelId);
-	const thinkingChoice = await ctx.ui.select(tr("7/7 推理思考强度 (默认)"), [
-		...(inferredThinking ? [tr`✓ 自动推断 ${inferredThinking}`] : []),
-		...THINKING_LEVELS,
-	]);
-	if (!thinkingChoice) return;
-	const thinking = (
-		inferredThinking && thinkingChoice === tr`✓ 自动推断 ${inferredThinking}` ? inferredThinking : thinkingChoice
-	) as ThinkingLevel;
+	const supportedLevels = await selectSupportedThinkingLevels(
+		ctx,
+		tr("7/7 支持的思考强度（可多选）"),
+		inferredThinking,
+	);
+	if (!supportedLevels) return;
+	const selectedLevelMap = buildThinkingLevelMap(supportedLevels);
+	const selectedReasoning = hasReasoning(selectedLevelMap);
+	const thinking = defaultThinkingFrom(supportedLevels, inferredThinking);
 
 	const detectedMax = discoveredModel?.maxTokens;
 	const maxTokensInput = await ctx.ui.input(
@@ -446,7 +453,9 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 	let authHeader: boolean | undefined;
 	let samplingParams: Record<string, unknown> | undefined;
 	let samplingParamsByThinkingLevel: Partial<Record<ThinkingLevel, Record<string, unknown>>> | undefined;
-	let thinkingLevelMap: Partial<Record<ThinkingLevel, string | null>> | undefined;
+	// Default to the levels selected in step 7; the advanced manual map below
+	// overrides it when the user supplies one.
+	let thinkingLevelMap: Partial<Record<ThinkingLevel, string | null>> | undefined = selectedLevelMap;
 	let inputLimits: ModelDefinition["inputLimits"];
 	let promptCache: { short?: number; long?: number } | undefined;
 
@@ -609,7 +618,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 
 	const compat = thinkingFormat ? { thinkingFormat } : undefined;
 	const config: ProviderConfig = {
-		name: displayName,
+		name: providerName,
 		baseUrl: baseUrl || undefined,
 		api: style,
 		apiKey: apiKeyRef,
@@ -621,7 +630,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 				id: modelId,
 				name: displayName,
 				api: style,
-				reasoning: thinking !== "off",
+				reasoning: selectedReasoning,
 				thinkingLevelMap,
 				input: inputModalities,
 				inputLimits,
@@ -654,6 +663,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 
 	// Register live so it takes effect without restart.
 	pi.registerProvider(provider.id, {
+		...(providerName ? { name: providerName } : {}),
 		...(baseUrl ? { baseUrl } : {}),
 		apiKey: apiKeyRef,
 		api: style,
@@ -671,7 +681,7 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 						return rows.map((m) => ({
 							id: m.id,
 							name: m.id,
-							reasoning: thinking !== "off",
+							reasoning: selectedReasoning,
 							thinkingLevelMap,
 							input: inputModalities,
 							inputLimits,
@@ -703,9 +713,10 @@ async function multiSelect<T extends string>(
 	ctx: ExtensionContext,
 	title: string,
 	options: readonly T[],
+	initial: readonly T[] = [],
 ): Promise<T[] | undefined> {
 	if (options.length === 0) return [];
-	const selected = new Set<T>();
+	const selected = new Set<T>(initial.filter((value) => options.includes(value)));
 	while (true) {
 		const rows = options.map((o) => `${selected.has(o) ? tr("☑") : tr("☐")} ${o}`);
 		const pick = await ctx.ui.select(`${title}  (${selected.size}/${options.length})`, [...rows, tr(DONE_MARK)]);
@@ -717,6 +728,39 @@ async function multiSelect<T extends string>(
 		if (selected.has(option)) selected.delete(option);
 		else selected.add(option);
 	}
+}
+
+/** Checkbox-style selection of which thinking levels a model supports. */
+async function selectSupportedThinkingLevels(
+	ctx: ExtensionContext,
+	title: string,
+	inferred?: ThinkingLevel,
+): Promise<ThinkingLevel[] | undefined> {
+	return multiSelect(ctx, title, [...THINKING_LEVELS], inferred ? [inferred] : []);
+}
+
+/** Identity map: every selected non-off level is offered under its own name. */
+function buildThinkingLevelMap(
+	levels: readonly ThinkingLevel[],
+): Partial<Record<ThinkingLevel, string | null>> | undefined {
+	const map: Partial<Record<ThinkingLevel, string | null>> = {};
+	for (const level of levels) {
+		if (level === "off") continue;
+		map[level] = level;
+	}
+	return Object.keys(map).length > 0 ? map : undefined;
+}
+
+function hasReasoning(map?: Partial<Record<ThinkingLevel, string | null>>): boolean {
+	return !!map && Object.values(map).some((value) => value !== null && value !== undefined);
+}
+
+/** The single level written to settings defaults; chosen from the supported set. */
+function defaultThinkingFrom(levels: readonly ThinkingLevel[], inferred?: ThinkingLevel): ThinkingLevel {
+	const candidates = levels.filter((level) => level !== "off");
+	const inferredCandidate = inferred && inferred !== "off" ? inferred : undefined;
+	if (inferredCandidate && candidates.includes(inferredCandidate)) return inferredCandidate;
+	return candidates[0] ?? "off";
 }
 
 /** Provider ids currently in models.json (plus a "new provider" escape hatch). */
@@ -732,6 +776,7 @@ type RefreshFn = (context: { signal: AbortSignal }) => Promise<NonNullable<Provi
 function reRegisterProvider(pi: ExtensionAPI, id: string, config: ProviderConfig, refresh?: RefreshFn): void {
 	pi.unregisterProvider(id);
 	pi.registerProvider(id, {
+		...(config.name ? { name: config.name } : {}),
 		...(config.baseUrl ? { baseUrl: config.baseUrl } : {}),
 		apiKey: config.apiKey ?? "",
 		api: config.api ?? "openai-completions",
@@ -887,9 +932,19 @@ async function runModelManager(pi: ExtensionAPI, ctx: ExtensionContext): Promise
 			tr("批量添加模型"),
 			tr("删除模型（可多选）"),
 			tr("批量设置思考强度"),
+			tr("重命名服务商"),
 			tr("返回"),
 		]);
 		if (!action || action === tr("返回")) return;
+
+		if (action === tr("重命名服务商")) {
+			const newName = (await ctx.ui.input(tr("新的服务商显示名称"), config.name ?? providerId))?.trim();
+			if (!newName) continue;
+			config.name = newName;
+			persistProvider(pi, providerId, config);
+			ctx.ui.notify(tr`已将服务商 ${providerId} 重命名为 ${newName}`, "info");
+			continue;
+		}
 
 		if (action === tr("查看模型列表")) {
 			if (defs.length === 0) {
@@ -972,22 +1027,28 @@ async function runModelManager(pi: ExtensionAPI, ctx: ExtensionContext): Promise
 				defs.map((m) => m.id),
 			);
 			if (!picked || picked.length === 0) continue;
-			const levelChoice = await ctx.ui.select(tr("设置这些模型支持的思考强度"), [...THINKING_LEVELS]);
-			if (!levelChoice) continue;
-			const level = levelChoice as ThinkingLevel;
+			// Multi-select the levels FIRST — the user picks which levels the
+			// models should support, not one level to overwrite them with.
+			const supported = await selectSupportedThinkingLevels(ctx, tr("批量设置：勾选支持的思考强度（可多选）"));
+			if (!supported) continue;
+			const map = buildThinkingLevelMap(supported);
+			const reasoning = hasReasoning(map);
+			const defaultLevel = defaultThinkingFrom(supported);
 			for (const m of defs) {
 				if (!picked.includes(m.id)) continue;
-				m.reasoning = level !== "off";
-				if (level === "off") m.thinkingLevelMap = undefined;
-				else m.thinkingLevelMap = { [level]: level };
+				m.reasoning = reasoning;
+				m.thinkingLevelMap = map;
 			}
 			persistProvider(pi, providerId, config);
 			const settings = readJson(settingsPath());
 			const levels = (settings.modelThinkingLevels ?? {}) as Record<string, string>;
-			for (const id of picked) levels[`${providerId}/${id}`] = level;
+			for (const id of picked) levels[`${providerId}/${id}`] = defaultLevel;
 			settings.modelThinkingLevels = levels;
 			writeJson(settingsPath(), settings);
-			ctx.ui.notify(tr`已将 ${picked.length} 个模型的思考强度设为 ${level}`, "info");
+			ctx.ui.notify(
+				tr`已将 ${picked.length} 个模型的思考强度设为 ${supported.filter((l) => l !== "off").join("/") || "off"}`,
+				"info",
+			);
 		}
 	}
 }
@@ -1035,9 +1096,12 @@ async function addSingleModelToProvider(
 			: contextChoice === tr("✎ 手动输入")
 				? Number.parseInt((await ctx.ui.input(tr("输入上下文窗口 tokens"), tr("例如 128000"))) ?? "", 10) || 128_000
 				: (CONTEXT_WINDOWS.find((c) => c.label === contextChoice)?.tokens ?? 128_000);
-	const levelChoice = await ctx.ui.select(tr("7/7 推理思考强度 (默认)"), [...THINKING_LEVELS]);
-	if (!levelChoice) return;
-	const level = levelChoice as ThinkingLevel;
+	const inferred = inferThinkingLevel(modelId);
+	const supported = await selectSupportedThinkingLevels(ctx, tr("7/7 支持的思考强度（可多选）"), inferred);
+	if (!supported) return;
+	const levelMap = buildThinkingLevelMap(supported);
+	const reasoning = hasReasoning(levelMap);
+	const level = defaultThinkingFrom(supported, inferred);
 	const maxInput = await ctx.ui.input(
 		meta?.maxTokens
 			? tr`7/7 最大输出 tokens (检测值 ${meta.maxTokens}，回车采用)`
@@ -1050,12 +1114,12 @@ async function addSingleModelToProvider(
 		id: modelId,
 		name,
 		api: style,
-		reasoning: level !== "off",
+		reasoning,
 		input: ["text"],
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 		contextWindow,
 		maxTokens,
-		...(level !== "off" ? { thinkingLevelMap: { [level]: level } } : {}),
+		...(levelMap ? { thinkingLevelMap: levelMap } : {}),
 	};
 	config.models = [...(config.models ?? []).filter((m) => m.id !== modelId), def];
 	persistProvider(pi, providerId, config, ({ signal }) =>
@@ -1063,7 +1127,7 @@ async function addSingleModelToProvider(
 			rows.map((m) => ({
 				id: m.id,
 				name: m.id,
-				reasoning: level !== "off",
+				reasoning,
 				input: ["text"],
 				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 				contextWindow: m.contextWindow ?? contextWindow,
