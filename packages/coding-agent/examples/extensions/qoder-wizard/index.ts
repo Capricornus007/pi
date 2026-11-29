@@ -280,28 +280,42 @@ export async function fetchModelCatalogue(
 // Connectivity check (Qoder's checkModelOrThrow equivalent)
 // ---------------------------------------------------------------------------
 
-async function checkModel(
+/**
+ * Connectivity probe shaped for the chosen API style. Google's Generative AI
+ * REST shape has no cheap OpenAI-like ping, so the caller skips it.
+ */
+export async function checkModel(
 	baseUrl: string,
 	apiKey: string,
 	modelId: string,
-	_style: string,
+	style: string,
 	signal?: AbortSignal,
 ): Promise<void> {
-	const url = `${baseUrl.replace(/\/+$/, "")}/chat/completions`;
-	const response = await fetch(url, {
-		method: "POST",
-		headers: {
+	const base = baseUrl.replace(/\/+$/, "");
+	let url = `${base}/chat/completions`;
+	let headers: Record<string, string> = {
+		"content-type": "application/json",
+		authorization: `Bearer ${apiKey}`,
+	};
+	let body: unknown = {
+		model: modelId,
+		messages: [{ role: "user", content: "ping" }],
+		max_tokens: 1,
+		stream: false,
+	};
+	if (style === "openai-responses") {
+		url = `${base}/responses`;
+		body = { model: modelId, input: "ping", max_output_tokens: 1, stream: false };
+	} else if (style === "anthropic-messages") {
+		url = `${base}/messages`;
+		headers = {
 			"content-type": "application/json",
-			authorization: `Bearer ${apiKey}`,
-		},
-		body: JSON.stringify({
-			model: modelId,
-			messages: [{ role: "user", content: "ping" }],
-			max_tokens: 1,
-			stream: false,
-		}),
-		signal,
-	});
+			"x-api-key": apiKey,
+			"anthropic-version": "2023-06-01",
+		};
+		body = { model: modelId, messages: [{ role: "user", content: "ping" }], max_tokens: 1 };
+	}
+	const response = await fetch(url, { method: "POST", headers, body: JSON.stringify(body), signal });
 	if (!response.ok) {
 		throw new Error(`HTTP ${response.status} — check URL / key / model id`);
 	}
@@ -693,8 +707,9 @@ async function runWizard(pi: ExtensionAPI, ctx: ExtensionContext): Promise<void>
 		}
 	}
 
-	// checkModelOrThrow equivalent — only when we have a literal key to test with
-	if (baseUrl && literalKey) {
+	// checkModelOrThrow equivalent — only when we have a literal key to test with.
+	// Google's REST shape has no cheap ping, so the probe is skipped there.
+	if (baseUrl && literalKey && style !== "google-generative-ai") {
 		try {
 			ctx.ui.setWorkingMessage(tr("验证模型连接…"));
 			await checkModel(baseUrl, literalKey, modelId, style, ctx.signal);
@@ -884,6 +899,34 @@ function defaultThinkingFrom(levels: readonly ThinkingLevel[], inferred?: Thinki
 	const inferredCandidate = inferred && inferred !== "off" ? inferred : undefined;
 	if (inferredCandidate && candidates.includes(inferredCandidate)) return inferredCandidate;
 	return candidates[0] ?? "off";
+}
+
+/**
+ * Delete a provider entirely: models.json entry, live registration, and every
+ * `provider/model` reference in settings.json (defaults + thinking levels).
+ */
+export function deleteProvider(pi: ExtensionAPI, id: string): void {
+	const models = readJson(modelsPath());
+	const providers = (models.providers ?? {}) as Record<string, ProviderConfig>;
+	delete providers[id];
+	models.$schema = SCHEMA_MODELS;
+	models.providers = providers;
+	writeJson(modelsPath(), models);
+
+	const settings = readJson(settingsPath());
+	if (settings.defaultProvider === id) delete settings.defaultProvider;
+	if (typeof settings.defaultModel === "string" && settings.defaultModel.startsWith(`${id}/`)) {
+		delete settings.defaultModel;
+	}
+	const levels = (settings.modelThinkingLevels ?? {}) as Record<string, string>;
+	const kept: Record<string, string> = {};
+	for (const [key, value] of Object.entries(levels)) {
+		if (!key.startsWith(`${id}/`)) kept[key] = value;
+	}
+	settings.modelThinkingLevels = kept;
+	writeJson(settingsPath(), settings);
+
+	pi.unregisterProvider(id);
 }
 
 /** Provider ids currently in models.json (plus a "new provider" escape hatch). */
@@ -1116,12 +1159,34 @@ async function runModelManager(pi: ExtensionAPI, ctx: ExtensionContext): Promise
 			tr("查看模型列表"),
 			tr("添加模型（向导）"),
 			tr("批量添加模型"),
+			tr("编辑模型"),
 			tr("删除模型（可多选）"),
 			tr("批量设置思考强度"),
 			tr("重命名服务商"),
+			tr("删除服务商"),
 			tr("返回"),
 		]);
 		if (!action || action === tr("返回")) return;
+
+		if (action === tr("删除服务商")) {
+			const ok = await ctx.ui.confirm(tr("确认删除服务商"), tr`将删除服务商 ${providerId} 及其全部模型，确定吗？`);
+			if (!ok) continue;
+			deleteProvider(pi, providerId);
+			ctx.ui.notify(tr`已删除服务商 ${providerId}`, "info");
+			const next = await pickProvider(ctx);
+			if (!next) return;
+			providerId = next;
+			continue;
+		}
+
+		if (action === tr("编辑模型")) {
+			if (defs.length === 0) {
+				ctx.ui.notify(tr("该服务商还没有模型"), "info");
+				continue;
+			}
+			await editModelInProvider(pi, ctx, providerId, config);
+			continue;
+		}
 
 		if (action === tr("重命名服务商")) {
 			const newIdInput = await ctx.ui.input(tr("新的服务商 ID（英文/数字/底线/连字号）"), providerId);
@@ -1359,6 +1424,42 @@ async function addSingleModelToProvider(
 	settings.modelThinkingLevels = levels;
 	writeJson(settingsPath(), settings);
 	ctx.ui.notify(tr`已添加模型 ${modelId} 到 ${providerId}`, "info");
+}
+
+/**
+ * Edit an existing model's display name / context window / max output tokens.
+ * Each prompt is pre-filled with the current value; Enter keeps it.
+ */
+async function editModelInProvider(
+	pi: ExtensionAPI,
+	ctx: ExtensionContext,
+	providerId: string,
+	config: ProviderConfig,
+): Promise<void> {
+	const defs = (config.models ?? []) as ModelDefinition[];
+	const picked = await ctx.ui.select(
+		tr("编辑：选择模型"),
+		defs.map((m) => m.id),
+	);
+	if (!picked) return;
+	const def = defs.find((m) => m.id === picked);
+	if (!def) return;
+
+	const name = (await ctx.ui.input(tr("5/7 显示名称 (可选，回车跳过)"), def.name))?.trim() || def.name;
+	const contextRaw = await ctx.ui.input(tr("输入上下文窗口 tokens"), String(def.contextWindow));
+	const contextWindow = Number.parseInt(contextRaw ?? "", 10) || def.contextWindow;
+	const maxRaw = await ctx.ui.input(tr("输入最大输出 tokens"), String(def.maxTokens));
+	const maxTokens = Number.parseInt(maxRaw ?? "", 10) || def.maxTokens;
+
+	if (name === def.name && contextWindow === def.contextWindow && maxTokens === def.maxTokens) {
+		ctx.ui.notify(tr("没有变更"), "info");
+		return;
+	}
+	def.name = name;
+	def.contextWindow = contextWindow;
+	def.maxTokens = maxTokens;
+	persistProvider(pi, providerId, config);
+	ctx.ui.notify(tr`已更新模型 ${def.id}`, "info");
 }
 
 // ---------------------------------------------------------------------------

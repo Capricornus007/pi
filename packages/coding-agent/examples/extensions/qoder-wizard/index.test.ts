@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { fetchModelCatalogue, renameProvider } from "./index.ts";
+import { checkModel, deleteProvider, fetchModelCatalogue, renameProvider } from "./index.ts";
 
 /**
  * Mirror of Pi's official ModelsConfigSchema (packages/coding-agent/src/core/
@@ -108,6 +108,57 @@ const WizardOutputSchema = Type.Object({
 			models: Type.Optional(Type.Array(ModelDefSchema)),
 		}),
 	),
+});
+
+describe("qoder-wizard connectivity check", () => {
+	it("anthropic-messages style posts to /messages with x-api-key", async () => {
+		let seenUrl = "";
+		let seenKey: string | undefined;
+		let seenVersion: string | undefined;
+		const server = createServer((req, res) => {
+			seenUrl = req.url ?? "";
+			seenKey = req.headers["x-api-key"];
+			seenVersion = req.headers["anthropic-version"];
+			let body = "";
+			req.on("data", (chunk) => {
+				body += chunk;
+			});
+			req.on("end", () => {
+				const parsed = JSON.parse(body) as { max_tokens?: number };
+				res.writeHead(parsed.max_tokens === 1 ? 200 : 400, { "content-type": "application/json" });
+				res.end("{}");
+			});
+		});
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const addr = server.address();
+		if (!addr || typeof addr === "string") throw new Error("no addr");
+		try {
+			await checkModel(`http://127.0.0.1:${addr.port}/v1`, "sk-ant-test", "claude-x", "anthropic-messages");
+			expect(seenUrl).toBe("/v1/messages");
+			expect(seenKey).toBe("sk-ant-test");
+			expect(seenVersion).toBe("2023-06-01");
+		} finally {
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+		}
+	});
+
+	it("openai-responses style posts to /responses", async () => {
+		let seenUrl = "";
+		const server = createServer((req, res) => {
+			seenUrl = req.url ?? "";
+			res.writeHead(200, { "content-type": "application/json" });
+			res.end("{}");
+		});
+		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+		const addr = server.address();
+		if (!addr || typeof addr === "string") throw new Error("no addr");
+		try {
+			await checkModel(`http://127.0.0.1:${addr.port}/v1`, "sk-test", "gpt-x", "openai-responses");
+			expect(seenUrl).toBe("/v1/responses");
+		} finally {
+			await new Promise<void>((resolve) => server.close(() => resolve()));
+		}
+	});
 });
 
 describe("qoder-wizard model discovery", () => {
@@ -436,6 +487,61 @@ describe("qoder-wizard config validity", () => {
 			expect(settings.modelThinkingLevels).toEqual({ "bailucode-1/m1": "high", "other/m2": "low" });
 			expect(unregistered).toEqual(["custom"]);
 			expect(registered).toEqual(["bailucode-1"]);
+		} finally {
+			if (prev === undefined) delete process.env.PI_AGENT_DIR;
+			else process.env.PI_AGENT_DIR = prev;
+		}
+	});
+
+	it("deleting a provider removes its entry and every settings reference", () => {
+		const dir = mkdtempSync(join(tmpdir(), "qoder-delete-"));
+		const prev = process.env.PI_AGENT_DIR;
+		process.env.PI_AGENT_DIR = dir;
+		try {
+			writeFileSync(
+				join(dir, "models.json"),
+				JSON.stringify(
+					{
+						$schema: "https://pi.dev/schemas/models.schema.json",
+						providers: {
+							gone: { baseUrl: "https://x.example.com/v1", models: [] },
+							kept: { baseUrl: "https://y.example.com/v1", models: [] },
+						},
+					},
+					null,
+					2,
+				),
+			);
+			writeFileSync(
+				join(dir, "settings.json"),
+				JSON.stringify(
+					{
+						defaultProvider: "gone",
+						defaultModel: "gone/m1",
+						modelThinkingLevels: { "gone/m1": "high", "kept/m2": "low" },
+					},
+					null,
+					2,
+				),
+			);
+			const registered: string[] = [];
+			const unregistered: string[] = [];
+			const pi = {
+				registerProvider: (id: string) => registered.push(id),
+				unregisterProvider: (id: string) => unregistered.push(id),
+			} as unknown as Parameters<typeof deleteProvider>[0];
+
+			deleteProvider(pi, "gone");
+
+			const models = JSON.parse(readFileSync(join(dir, "models.json"), "utf8"));
+			expect(models.providers.gone).toBeUndefined();
+			expect(models.providers.kept).toBeDefined();
+			const settings = JSON.parse(readFileSync(join(dir, "settings.json"), "utf8"));
+			expect(settings.defaultProvider).toBeUndefined();
+			expect(settings.defaultModel).toBeUndefined();
+			expect(settings.modelThinkingLevels).toEqual({ "kept/m2": "low" });
+			expect(unregistered).toEqual(["gone"]);
+			expect(registered).toEqual([]);
 		} finally {
 			if (prev === undefined) delete process.env.PI_AGENT_DIR;
 			else process.env.PI_AGENT_DIR = prev;
