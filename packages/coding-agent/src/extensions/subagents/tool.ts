@@ -119,7 +119,8 @@ async function runForeground(
 /** Args for one subagent spawn: the CLI entrypoint, the prompt, and its model. */
 function subagentArgs(self: { command: string; args: string[] }, item: TaskItem, model: string | undefined): string[] {
 	const args = [...self.args, "-p", item.prompt, "--no-session"];
-	if (model) args.push("--model", model);
+	const resolved = model ?? process.env.PI_SUBAGENT_MODEL;
+	if (resolved) args.push("--model", resolved);
 	return args;
 }
 
