@@ -29,12 +29,21 @@ export function createSubagentsExtension(options: SubagentsExtensionOptions = {}
 	return (pi) => {
 		const registry = new TaskRegistry({
 			onFinished: (task) => {
-				// Deliver as a steer: it interrupts the running turn (or starts one
-				// when idle). followUp queues behind the current turn, which made
-				// finished jobs appear much later than they completed.
-				void pi.sendUserMessage(
-					`[subagent ${task.id} ${task.status}] ${task.description}\n\n${TaskRegistry.tail(task)}`,
-					{ deliverAs: "steer" },
+				// Deliver as nextTurn: queued until the current turn ends, then injected
+				// at the start of the next one. followUp can be pushed further back,
+				// and steer would interrupt work in progress.
+				void pi.sendMessage(
+					{
+						customType: "subagent-result",
+						content: [
+							{
+								type: "text",
+								text: `[subagent ${task.id} ${task.status}] ${task.description}\n\n${TaskRegistry.tail(task)}`,
+							},
+						],
+						display: true,
+					},
+					{ deliverAs: "nextTurn" },
 				);
 			},
 		});

@@ -65,6 +65,7 @@ function mockPi(): MockPi {
 		registerShortcut: () => {},
 		registerFlag: () => {},
 		sendUserMessage: async (content: unknown, options: unknown) => pi.messages.push({ content, options }),
+		sendMessage: async (content: unknown, options: unknown) => pi.messages.push({ content, options }),
 		ui: { setStatus: () => {} },
 	};
 	(createSubagentsExtension() as (api: unknown) => void)(api);
@@ -279,12 +280,12 @@ describe("task tool", () => {
 		const taskId = /started background task (\S+):/.exec(text)![1];
 		const logFile = /log: (\S+)/.exec(text)![1];
 		expect(logFile).toBe(join(agentDir, "tasks", `${taskId}.log`));
-		// The result is delivered as a steer (immediate, not queued behind the turn).
+		// The result is delivered as a nextTurn message (first in the next turn).
 		await waitFor(() => pi.messages.length === 1);
-		const sent = pi.messages[0] as { content: string; options: { deliverAs: string } };
-		expect(sent.options.deliverAs).toBe("steer");
-		expect(String(sent.content)).toContain(taskId);
-		expect(String(sent.content)).toContain("bg result");
+		const sent = pi.messages[0] as { content: unknown; options: { deliverAs: string } };
+		expect(sent.options.deliverAs).toBe("nextTurn");
+		expect(JSON.stringify(sent.content)).toContain(taskId);
+		expect(JSON.stringify(sent.content)).toContain("bg result");
 	});
 
 	it("foreground execution reports runner errors as errors", async () => {
