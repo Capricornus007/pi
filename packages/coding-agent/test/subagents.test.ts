@@ -1,11 +1,12 @@
 /** Tests for the subagents extension: the task tool and its background registry. */
 
+import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import type { ToolDefinition } from "../src/core/extensions/types.ts";
+import type { ExtensionToolContext, ToolDefinition } from "../src/core/extensions/types.ts";
 import { createSubagentsExtension } from "../src/extensions/subagents/index.ts";
 import { type TaskRecord, TaskRegistry } from "../src/extensions/subagents/registry.ts";
 
@@ -62,6 +63,14 @@ function mockPi(): MockPi {
 	return pi;
 }
 
+/** Narrow a content part to its text; image parts are not produced by this tool. */
+function textOf(part: unknown): string {
+	if (typeof part === "object" && part !== null && (part as { type?: string }).type === "text") {
+		return (part as { type: "text"; text: string }).text;
+	}
+	throw new Error("expected a text content part");
+}
+
 function waitFor(fn: () => boolean, timeoutMs = 5000): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const started = Date.now();
@@ -75,10 +84,10 @@ function waitFor(fn: () => boolean, timeoutMs = 5000): Promise<void> {
 }
 
 /** Fake child for register()-only tests: an EventEmitter with a pid, no real process. */
-function fakeChild(pid = 4242) {
-	const child = new EventEmitter() as EventEmitter & { pid: number };
+function fakeChild(pid = 4242): ChildProcess {
+	const child = new EventEmitter() as EventEmitter & { pid: number; child: ChildProcess };
 	child.pid = pid;
-	return child;
+	return child as unknown as ChildProcess;
 }
 
 describe("TaskRegistry", () => {
@@ -173,17 +182,23 @@ describe("task tool", () => {
 		envBackup.PI_SUBAGENT_DEPTH = process.env.PI_SUBAGENT_DEPTH;
 		process.env.PI_SUBAGENT_DEPTH = "2";
 		const pi = mockPi();
-		const result = await pi.tools[0].execute!("call-1", { prompt: "p", description: "d" }, undefined, undefined, {});
+		const result = await pi.tools[0].execute!(
+			"call-1",
+			{ prompt: "p", description: "d" },
+			undefined,
+			undefined,
+			{} as ExtensionToolContext,
+		);
 		expect(result.isError).toBe(true);
-		expect(result.content[0].text).toContain("depth limit 2");
+		expect(textOf(result.content[0])).toContain("depth limit 2");
 	});
 
 	it("rejects an empty workload", async () => {
 		newAgentDir();
 		const pi = mockPi();
-		const result = await pi.tools[0].execute!("call-1", {}, undefined, undefined, {});
+		const result = await pi.tools[0].execute!("call-1", {}, undefined, undefined, {} as ExtensionToolContext);
 		expect(result.isError).toBe(true);
-		expect(result.content[0].text).toContain("prompt + description");
+		expect(textOf(result.content[0])).toContain("prompt + description");
 	});
 
 	it("rejects duplicate descriptions in a batch", async () => {
@@ -199,10 +214,10 @@ describe("task tool", () => {
 			},
 			undefined,
 			undefined,
-			{},
+			{} as ExtensionToolContext,
 		);
 		expect(result.isError).toBe(true);
-		expect(result.content[0].text).toContain("duplicate descriptions");
+		expect(textOf(result.content[0])).toContain("duplicate descriptions");
 	});
 
 	it("foreground execution returns the subagent's stdout as content", async () => {
@@ -217,10 +232,10 @@ describe("task tool", () => {
 				{ prompt: "hello", description: "fg" },
 				undefined,
 				undefined,
-				{},
+				{} as ExtensionToolContext,
 			);
 			expect(result.isError).toBe(false);
-			expect(result.content[0].text).toContain("subagent ok: -p hello --no-session");
+			expect(textOf(result.content[0])).toContain("subagent ok: -p hello --no-session");
 		} finally {
 			process.argv[1] = envBackup.argv1;
 		}
@@ -243,11 +258,11 @@ describe("task tool", () => {
 				},
 				undefined,
 				undefined,
-				{},
+				{} as ExtensionToolContext,
 			);
 			expect(result.isError).toBe(false);
-			expect(result.content[0].text).toContain("subagent ok: -p a --no-session");
-			expect(result.content[0].text).toContain("subagent ok: -p b --no-session");
+			expect(textOf(result.content[0])).toContain("subagent ok: -p a --no-session");
+			expect(textOf(result.content[0])).toContain("subagent ok: -p b --no-session");
 		} finally {
 			process.argv[1] = envBackup.argv1;
 		}
@@ -266,12 +281,12 @@ describe("task tool", () => {
 				{ prompt: "bg work", description: "bg", run_in_background: true },
 				undefined,
 				undefined,
-				{},
+				{} as ExtensionToolContext,
 			);
-			const text = result.content[0].text as string;
+			const text = textOf(result.content[0]);
 			const taskId = /started background task (\S+):/.exec(text)![1];
 			const logFile = /log: (\S+)/.exec(text)![1];
-			expect(logFile).toBe(join(agentDir, "tasks", taskId + ".log"));
+			expect(logFile).toBe(join(agentDir, "tasks", `${taskId}.log`));
 			// The result is delivered as a follow-up user message when the process exits.
 			await waitFor(() => pi.messages.length === 1);
 			const sent = pi.messages[0] as { content: string; options: { deliverAs: string } };
@@ -295,10 +310,10 @@ describe("task tool", () => {
 				{ prompt: "p", description: "d" },
 				undefined,
 				undefined,
-				{},
+				{} as ExtensionToolContext,
 			);
 			expect(result.isError).toBe(true);
-			expect(result.content[0].text).toContain("exited with code 3");
+			expect(textOf(result.content[0])).toContain("exited with code 3");
 		} finally {
 			process.argv[1] = envBackup.argv1;
 		}
