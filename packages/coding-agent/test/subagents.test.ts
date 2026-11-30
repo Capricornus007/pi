@@ -1,0 +1,306 @@
+/** Tests for the subagents extension: the task tool and its background registry. */
+
+import { EventEmitter } from "node:events";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { ToolDefinition } from "../src/core/extensions/types.ts";
+import { createSubagentsExtension } from "../src/extensions/subagents/index.ts";
+import { type TaskRecord, TaskRegistry } from "../src/extensions/subagents/registry.ts";
+
+const tempDirs: string[] = [];
+const envBackup: Record<string, string | undefined> = {};
+
+function newAgentDir(): string {
+	const dir = mkdtempSync(join(tmpdir(), "pi-subagents-"));
+	tempDirs.push(dir);
+	process.env.PI_AGENT_DIR = dir;
+	return dir;
+}
+
+/** Fixture script used as the "nested pi" entrypoint: prints text, optionally sleeps. */
+function writeFixture(dir: string): string {
+	const fixture = join(dir, "fixture.mjs");
+	writeFileSync(
+		fixture,
+		[
+			'console.log("subagent ok: " + process.argv.slice(2).join(" "));',
+			"if (process.env.FIXTURE_SLEEP) {",
+			"  setTimeout(() => process.exit(0), Number(process.env.FIXTURE_SLEEP));",
+			"}",
+		].join("\n"),
+	);
+	return fixture;
+}
+
+afterEach(() => {
+	for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+	for (const key of Object.keys(envBackup)) {
+		if (envBackup[key] === undefined) delete process.env[key];
+		else process.env[key] = envBackup[key];
+	}
+	envBackup.PI_SUBAGENT_DEPTH = undefined;
+	delete process.env.FIXTURE_SLEEP;
+});
+
+interface MockPi {
+	tools: ToolDefinition[];
+	messages: Array<{ content: unknown; options: unknown }>;
+}
+
+function mockPi(): MockPi {
+	const pi: MockPi = { tools: [], messages: [] };
+	const api = {
+		registerTool: (tool: ToolDefinition) => pi.tools.push(tool),
+		registerCommand: () => {},
+		registerShortcut: () => {},
+		registerFlag: () => {},
+		sendUserMessage: async (content: unknown, options: unknown) => pi.messages.push({ content, options }),
+	};
+	(createSubagentsExtension() as (api: unknown) => void)(api);
+	return pi;
+}
+
+function waitFor(fn: () => boolean, timeoutMs = 5000): Promise<void> {
+	return new Promise((resolve, reject) => {
+		const started = Date.now();
+		const check = () => {
+			if (fn()) return resolve();
+			if (Date.now() - started > timeoutMs) return reject(new Error("timeout"));
+			setTimeout(check, 25);
+		};
+		check();
+	});
+}
+
+/** Fake child for register()-only tests: an EventEmitter with a pid, no real process. */
+function fakeChild(pid = 4242) {
+	const child = new EventEmitter() as EventEmitter & { pid: number };
+	child.pid = pid;
+	return child;
+}
+
+describe("TaskRegistry", () => {
+	it("start() runs a detached background task and reports completion via onFinished", async () => {
+		const agentDir = newAgentDir();
+		const fixture = writeFixture(agentDir);
+		const finished: TaskRecord[] = [];
+		const registry = new TaskRegistry({ onFinished: (task) => finished.push(task) });
+
+		const record = registry.start({
+			description: "demo task",
+			prompt: "do things",
+			model: undefined,
+			args: [fixture],
+			env: { ...process.env },
+		});
+
+		expect(record.status).toBe("running");
+		expect(record.logFile).toBe(join(agentDir, "tasks", `${record.id}.log`));
+		expect(record.pid).toBeTypeOf("number");
+		await waitFor(() => finished.length === 1);
+		expect(finished[0].id).toBe(record.id);
+		expect(finished[0].status).toBe("completed");
+		expect(finished[0].exitCode).toBe(0);
+		expect(readFileSync(record.logFile, "utf8")).toContain("subagent ok");
+	});
+
+	it("list() sorts newest first", () => {
+		newAgentDir();
+		const registry = new TaskRegistry({ onFinished: () => {} });
+		registry.register({ description: "a", prompt: "a", model: undefined, child: fakeChild(1) });
+		registry.register({ description: "b", prompt: "b", model: undefined, child: fakeChild(2) });
+		const [first, second] = registry.list();
+		expect(first.description).not.toBe(second.description);
+		registry.get(first.id)!.startedAt = 100;
+		registry.get(second.id)!.startedAt = 200;
+		expect(registry.list().map((task) => task.description)).toEqual(["b", "a"]);
+	});
+
+	it("kill() terminates a running task and refuses to kill twice", async () => {
+		const agentDir = newAgentDir();
+		const fixture = writeFixture(agentDir);
+		process.env.FIXTURE_SLEEP = "10000";
+		const registry = new TaskRegistry({ onFinished: () => {} });
+		const record = registry.start({
+			description: "sleeper",
+			prompt: "sleep",
+			model: undefined,
+			args: [fixture],
+			env: { ...process.env },
+		});
+
+		expect(registry.kill(record.id)).toBe(true);
+		expect(record.status).toBe("killed");
+		expect(record.finishedAt).toBeTypeOf("number");
+		expect(registry.kill(record.id)).toBe(false);
+		expect(registry.kill("no-such-id")).toBe(false);
+		await waitFor(() => record.finishedAt !== undefined);
+	});
+
+	it("tail() returns the last bytes of the log and empty for missing files", () => {
+		const agentDir = newAgentDir();
+		const record: TaskRecord = {
+			id: "t-tail",
+			description: "tail",
+			prompt: "tail",
+			model: undefined,
+			pid: undefined,
+			logFile: join(agentDir, "tail.log"),
+			startedAt: 0,
+			finishedAt: undefined,
+			exitCode: undefined,
+			status: "running",
+		};
+		expect(TaskRegistry.tail(record)).toBe("");
+
+		writeFileSync(record.logFile, "x".repeat(100) + "END");
+		expect(TaskRegistry.tail(record, 3)).toBe("END");
+		expect(TaskRegistry.tail(record)).toContain("END");
+	});
+});
+
+describe("task tool", () => {
+	it("registers the task tool via the extension", () => {
+		const pi = mockPi();
+		expect(pi.tools).toHaveLength(1);
+		expect(pi.tools[0].name).toBe("task");
+	});
+
+	it("rejects at the depth limit (PI_SUBAGENT_DEPTH=2)", async () => {
+		newAgentDir();
+		envBackup.PI_SUBAGENT_DEPTH = process.env.PI_SUBAGENT_DEPTH;
+		process.env.PI_SUBAGENT_DEPTH = "2";
+		const pi = mockPi();
+		const result = await pi.tools[0].execute!("call-1", { prompt: "p", description: "d" }, undefined, undefined, {});
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain("depth limit 2");
+	});
+
+	it("rejects an empty workload", async () => {
+		newAgentDir();
+		const pi = mockPi();
+		const result = await pi.tools[0].execute!("call-1", {}, undefined, undefined, {});
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain("prompt + description");
+	});
+
+	it("rejects duplicate descriptions in a batch", async () => {
+		newAgentDir();
+		const pi = mockPi();
+		const result = await pi.tools[0].execute!(
+			"call-1",
+			{
+				tasks: [
+					{ prompt: "a", description: "same" },
+					{ prompt: "b", description: "same" },
+				],
+			},
+			undefined,
+			undefined,
+			{},
+		);
+		expect(result.isError).toBe(true);
+		expect(result.content[0].text).toContain("duplicate descriptions");
+	});
+
+	it("foreground execution returns the subagent's stdout as content", async () => {
+		const agentDir = newAgentDir();
+		const fixture = writeFixture(agentDir);
+		envBackup.argv1 = process.argv[1];
+		process.argv[1] = fixture;
+		try {
+			const pi = mockPi();
+			const result = await pi.tools[0].execute!(
+				"call-1",
+				{ prompt: "hello", description: "fg" },
+				undefined,
+				undefined,
+				{},
+			);
+			expect(result.isError).toBe(false);
+			expect(result.content[0].text).toContain("subagent ok: -p hello --no-session");
+		} finally {
+			process.argv[1] = envBackup.argv1;
+		}
+	});
+
+	it("foreground batch runs every item and joins their reports", async () => {
+		const agentDir = newAgentDir();
+		const fixture = writeFixture(agentDir);
+		envBackup.argv1 = process.argv[1];
+		process.argv[1] = fixture;
+		try {
+			const pi = mockPi();
+			const result = await pi.tools[0].execute!(
+				"call-1",
+				{
+					tasks: [
+						{ prompt: "a", description: "A" },
+						{ prompt: "b", description: "B" },
+					],
+				},
+				undefined,
+				undefined,
+				{},
+			);
+			expect(result.isError).toBe(false);
+			expect(result.content[0].text).toContain("subagent ok: -p a --no-session");
+			expect(result.content[0].text).toContain("subagent ok: -p b --no-session");
+		} finally {
+			process.argv[1] = envBackup.argv1;
+		}
+	});
+
+	it("background execution starts the task and delivers the result as a follow-up", async () => {
+		const agentDir = newAgentDir();
+		const fixture = writeFixture(agentDir);
+		envBackup.argv1 = process.argv[1];
+		process.argv[1] = fixture;
+		process.env.FIXTURE_SLEEP = "300";
+		try {
+			const pi = mockPi();
+			const result = await pi.tools[0].execute!(
+				"call-1",
+				{ prompt: "bg work", description: "bg", run_in_background: true },
+				undefined,
+				undefined,
+				{},
+			);
+			const text = result.content[0].text as string;
+			const taskId = /started background task (\S+):/.exec(text)![1];
+			const logFile = /log: (\S+)/.exec(text)![1];
+			expect(logFile).toBe(join(agentDir, "tasks", taskId + ".log"));
+			// The result is delivered as a follow-up user message when the process exits.
+			await waitFor(() => pi.messages.length === 1);
+			const sent = pi.messages[0] as { content: string; options: { deliverAs: string } };
+			expect(sent.options.deliverAs).toBe("followUp");
+			expect(String(sent.content)).toContain(taskId);
+		} finally {
+			process.argv[1] = envBackup.argv1;
+		}
+	});
+
+	it("foreground execution reports non-zero exits as errors", async () => {
+		const agentDir = newAgentDir();
+		const fixture = join(agentDir, "fail.mjs");
+		writeFileSync(fixture, "process.exit(3);");
+		envBackup.argv1 = process.argv[1];
+		process.argv[1] = fixture;
+		try {
+			const pi = mockPi();
+			const result = await pi.tools[0].execute!(
+				"call-1",
+				{ prompt: "p", description: "d" },
+				undefined,
+				undefined,
+				{},
+			);
+			expect(result.isError).toBe(true);
+			expect(result.content[0].text).toContain("exited with code 3");
+		} finally {
+			process.argv[1] = envBackup.argv1;
+		}
+	});
+});

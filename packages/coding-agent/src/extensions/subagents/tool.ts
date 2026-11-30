@@ -108,7 +108,7 @@ async function runForeground(
 	if (aborted) return { text: "task: aborted", isError: true, durationMs };
 	if (code !== 0) {
 		return {
-			text: `task: ${description} exited with code ${code}\\n${errText || stdout}`.slice(0, 4000),
+			text: `task: ${description} exited with code ${code}\n${errText || stdout}`.slice(0, 4000),
 			isError: true,
 			durationMs,
 		};
@@ -208,8 +208,8 @@ export function createTaskTool(registry: TaskRegistry, options: SubagentsExtensi
 							type: "text",
 							text:
 								started.length === 1
-									? `started background task ${started[0].id}: ${started[0].description}\\nlog: ${started[0].logFile}\\nThe result will arrive as a message when it finishes.`
-									: `started ${started.length} background tasks:\\n${lines.join("\\n")}\\nEach result arrives as a message when it finishes.`,
+									? `started background task ${started[0].id}: ${started[0].description}\nlog: ${started[0].logFile}\nThe result will arrive as a message when it finishes.`
+									: `started ${started.length} background tasks:\n${lines.join("\n")}\nEach result arrives as a message when it finishes.`,
 						},
 					],
 					details: { durationMs: Date.now() - started[0].startedAt },
@@ -232,7 +232,7 @@ export function createTaskTool(registry: TaskRegistry, options: SubagentsExtensi
 				reports.push(report.text);
 				failed = failed || report.isError;
 			}
-			const text = reports.join("\\n\\n---\\n\\n").slice(0, 20_000);
+			const text = reports.join("\n\n---\n\n").slice(0, 20_000);
 			return { content: [{ type: "text", text }], isError: failed, details: { durationMs: 0 } };
 		},
 	});
