@@ -29,13 +29,12 @@ export function createSubagentsExtension(options: SubagentsExtensionOptions = {}
 	return (pi) => {
 		const registry = new TaskRegistry({
 			onFinished: (task) => {
-				// Deliver as a follow-up user message: it queues behind a running turn
-				// (deliverAs "followUp") or starts one when the agent is idle, so a
-				// finished background task always reaches the parent instead of
-				// vanishing like a custom message nobody triggers.
+				// Deliver as a steer: it interrupts the running turn (or starts one
+				// when idle). followUp queues behind the current turn, which made
+				// finished jobs appear much later than they completed.
 				void pi.sendUserMessage(
 					`[subagent ${task.id} ${task.status}] ${task.description}\n\n${TaskRegistry.tail(task)}`,
-					{ deliverAs: "followUp" },
+					{ deliverAs: "steer" },
 				);
 			},
 		});

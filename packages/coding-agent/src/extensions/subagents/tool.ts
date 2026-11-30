@@ -136,10 +136,16 @@ export function createTaskTool(registry: TaskRegistry, options: SubagentsExtensi
 					const record = startInProcessRecord(registry, item.description, item.prompt, modelLabel);
 					void runInProcess(item.prompt, ctx, { signal }).then((result) => {
 						registry.finishInProcess(record, result.text, result.error, result.aborted);
+						const running = registry.list().filter((task) => task.status === "running").length;
+						ctx.ui.setStatus(
+							"subagents",
+							running ? `${running} background task${running === 1 ? "" : "s"}` : undefined,
+						);
 					});
 					return record;
 				});
 				const lines = started.map((record) => `- ${record.id}: ${record.description} (log ${record.logFile})`);
+				ctx.ui.setStatus("subagents", `${started.length} background task${started.length === 1 ? "" : "s"}`);
 				return {
 					content: [
 						{

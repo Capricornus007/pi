@@ -65,6 +65,7 @@ function mockPi(): MockPi {
 		registerShortcut: () => {},
 		registerFlag: () => {},
 		sendUserMessage: async (content: unknown, options: unknown) => pi.messages.push({ content, options }),
+		ui: { setStatus: () => {} },
 	};
 	(createSubagentsExtension() as (api: unknown) => void)(api);
 	return pi;
@@ -189,13 +190,9 @@ describe("task tool", () => {
 		envBackup.PI_SUBAGENT_DEPTH = process.env.PI_SUBAGENT_DEPTH;
 		process.env.PI_SUBAGENT_DEPTH = "2";
 		const pi = mockPi();
-		const result = await pi.tools[0].execute!(
-			"call-1",
-			{ prompt: "p", description: "d" },
-			undefined,
-			undefined,
-			{} as ExtensionToolContext,
-		);
+		const result = await pi.tools[0].execute!("call-1", { prompt: "p", description: "d" }, undefined, undefined, {
+			ui: { setStatus: () => {} },
+		} as unknown as ExtensionToolContext);
 		expect(result.isError).toBe(true);
 		expect(textOf(result.content[0])).toContain("depth limit 2");
 	});
@@ -203,7 +200,9 @@ describe("task tool", () => {
 	it("rejects an empty workload", async () => {
 		newAgentDir();
 		const pi = mockPi();
-		const result = await pi.tools[0].execute!("call-1", {}, undefined, undefined, {} as ExtensionToolContext);
+		const result = await pi.tools[0].execute!("call-1", {}, undefined, undefined, {
+			ui: { setStatus: () => {} },
+		} as unknown as ExtensionToolContext);
 		expect(result.isError).toBe(true);
 		expect(textOf(result.content[0])).toContain("prompt + description");
 	});
@@ -221,7 +220,7 @@ describe("task tool", () => {
 			},
 			undefined,
 			undefined,
-			{} as ExtensionToolContext,
+			{ ui: { setStatus: () => {} } } as unknown as ExtensionToolContext,
 		);
 		expect(result.isError).toBe(true);
 		expect(textOf(result.content[0])).toContain("duplicate descriptions");
@@ -236,7 +235,7 @@ describe("task tool", () => {
 			{ prompt: "hello", description: "fg" },
 			undefined,
 			undefined,
-			{} as ExtensionToolContext,
+			{ ui: { setStatus: () => {} } } as unknown as ExtensionToolContext,
 		);
 		expect(result.isError).toBe(false);
 		expect(textOf(result.content[0])).toContain("subagent ok: hello");
@@ -258,7 +257,7 @@ describe("task tool", () => {
 			},
 			undefined,
 			undefined,
-			{} as ExtensionToolContext,
+			{ ui: { setStatus: () => {} } } as unknown as ExtensionToolContext,
 		);
 		expect(result.isError).toBe(false);
 		expect(textOf(result.content[0])).toContain("subagent ok: a");
@@ -274,16 +273,16 @@ describe("task tool", () => {
 			{ prompt: "bg work", description: "bg", run_in_background: true },
 			undefined,
 			undefined,
-			{} as ExtensionToolContext,
+			{ ui: { setStatus: () => {} } } as unknown as ExtensionToolContext,
 		);
 		const text = textOf(result.content[0]);
 		const taskId = /started background task (\S+):/.exec(text)![1];
 		const logFile = /log: (\S+)/.exec(text)![1];
 		expect(logFile).toBe(join(agentDir, "tasks", `${taskId}.log`));
-		// The result is delivered as a follow-up user message when the run finishes.
+		// The result is delivered as a steer (immediate, not queued behind the turn).
 		await waitFor(() => pi.messages.length === 1);
 		const sent = pi.messages[0] as { content: string; options: { deliverAs: string } };
-		expect(sent.options.deliverAs).toBe("followUp");
+		expect(sent.options.deliverAs).toBe("steer");
 		expect(String(sent.content)).toContain(taskId);
 		expect(String(sent.content)).toContain("bg result");
 	});
@@ -292,13 +291,9 @@ describe("task tool", () => {
 		newAgentDir();
 		runnerMock.runInProcess.mockResolvedValueOnce({ text: "", error: "model failed", aborted: false });
 		const pi = mockPi();
-		const result = await pi.tools[0].execute!(
-			"call-1",
-			{ prompt: "p", description: "d" },
-			undefined,
-			undefined,
-			{} as ExtensionToolContext,
-		);
+		const result = await pi.tools[0].execute!("call-1", { prompt: "p", description: "d" }, undefined, undefined, {
+			ui: { setStatus: () => {} },
+		} as unknown as ExtensionToolContext);
 		expect(result.isError).toBe(true);
 		expect(textOf(result.content[0])).toContain("model failed");
 	});
