@@ -1131,7 +1131,6 @@ const dict: Record<string, string> = {
 	"View log tail": "檢視日誌尾部",
 	"(log empty)": "（日誌為空）",
 	"Kill task": "結束任務",
-	Close: "關閉",
 };
 
 export default dict;
