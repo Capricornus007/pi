@@ -53,12 +53,16 @@ export async function runInProcess(
 		noTools: "all",
 	});
 
-	const chunks: string[] = [];
+	// message_update carries partial snapshots, not deltas; message_end carries
+	// the final complete assistant message. Take the last one to avoid repeats.
+	let finalText = "";
 	const unsubscribe = session.subscribe((event) => {
-		if (event.type === "message_update" && event.message.role === "assistant") {
-			for (const content of event.message.content) {
-				if (content.type === "text") chunks.push(content.text);
-			}
+		if (event.type === "message_end" && event.message.role === "assistant") {
+			const text = event.message.content
+				.filter((part) => part.type === "text")
+				.map((part) => part.text)
+				.join("");
+			if (text) finalText = text;
 		}
 	});
 
@@ -73,9 +77,9 @@ export async function runInProcess(
 	} catch (error) {
 		unsubscribe();
 		await session.dispose();
-		return { text: chunks.join("").trim(), error: String(error), aborted: false };
+		return { text: finalText, error: String(error), aborted: false };
 	}
 	unsubscribe();
 	await session.dispose();
-	return { text: chunks.join("").trim(), aborted: false };
+	return { text: finalText, aborted: false };
 }
