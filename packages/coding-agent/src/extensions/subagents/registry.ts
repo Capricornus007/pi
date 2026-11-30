@@ -8,7 +8,7 @@
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -25,6 +25,8 @@ export interface TaskRecord {
 	finishedAt: number | undefined;
 	exitCode: number | null | undefined;
 	status: TaskStatus;
+	/** In-process tasks have no child process; their result is written to the log. */
+	result?: string;
 }
 
 const TAIL_BYTES = 8000;
@@ -125,6 +127,42 @@ export class TaskRegistry {
 		});
 	}
 
+	/** Start an in-process subagent record; no child process is spawned. */
+	startInProcess(input: { description: string; prompt: string; model: string | undefined }): TaskRecord {
+		const id = this.nextId();
+		const logFile = join(this.taskDir(), `${id}.log`);
+		const record: TaskRecord = {
+			id,
+			description: input.description,
+			prompt: input.prompt,
+			model: input.model,
+			pid: undefined,
+			logFile,
+			startedAt: Date.now(),
+			finishedAt: undefined,
+			exitCode: undefined,
+			status: "running",
+		};
+		this.tasks.set(id, record);
+		return record;
+	}
+
+	/** Finish an in-process task, write its result to the log, and notify the owner. */
+	finishInProcess(record: TaskRecord, text: string, error: string | undefined, aborted: boolean): void {
+		if (!this.tasks.has(record.id)) return;
+		try {
+			mkdirSync(this.taskDir(), { recursive: true });
+			writeFileSync(record.logFile, `${error ? `task failed: ${error}\n` : ""}${text}\n`, "utf8");
+		} catch {
+			// Logging is best effort; delivery below still carries the result.
+		}
+		record.result = text;
+		record.finishedAt = Date.now();
+		record.exitCode = error ? 1 : 0;
+		record.status = aborted ? "killed" : error ? "failed" : "completed";
+		this.onFinished(record);
+	}
+
 	list(): TaskRecord[] {
 		return [...this.tasks.values()].sort((a, b) => b.startedAt - a.startedAt);
 	}
@@ -147,6 +185,7 @@ export class TaskRegistry {
 
 	/** Tail of a task's log, for result text and /tasks display. */
 	static tail(record: TaskRecord, bytes = TAIL_BYTES): string {
+		if (record.result !== undefined) return record.result;
 		if (!existsSync(record.logFile)) return "";
 		try {
 			const buffer = readFileSync(record.logFile);

@@ -27,10 +27,6 @@ export interface SubagentsExtensionOptions {
 
 export function createSubagentsExtension(options: SubagentsExtensionOptions = {}): ExtensionFactory {
 	return (pi) => {
-		// A tool call's `model` argument can be dropped by a caller using an older
-		// schema. An env-level default is reliable: set PI_SUBAGENT_MODEL before
-		// launching pi and every nested run inherits it through process.env.
-		const defaultModel = options.defaultModel ?? process.env.PI_SUBAGENT_MODEL;
 		const registry = new TaskRegistry({
 			onFinished: (task) => {
 				// Deliver as a follow-up user message: it queues behind a running turn
@@ -43,7 +39,7 @@ export function createSubagentsExtension(options: SubagentsExtensionOptions = {}
 				);
 			},
 		});
-		pi.registerTool(createTaskTool(registry, { ...options, defaultModel }));
+		pi.registerTool(createTaskTool(registry, options));
 		registerTasksCommand(pi, registry);
 	};
 }

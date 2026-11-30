@@ -5,10 +5,17 @@ import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionToolContext, ToolDefinition } from "../src/core/extensions/types.ts";
 import { createSubagentsExtension } from "../src/extensions/subagents/index.ts";
 import { type TaskRecord, TaskRegistry } from "../src/extensions/subagents/registry.ts";
+
+// The tool now runs subagents as in-process nested sessions. Mock the runner so
+// tests exercise the tool's orchestration without creating real AgentSessions.
+const runnerMock = vi.hoisted(() => ({
+	runInProcess: vi.fn(),
+}));
+vi.mock("../src/extensions/subagents/runner.ts", () => runnerMock);
 
 const tempDirs: string[] = [];
 const envBackup: Record<string, string | undefined> = {};
@@ -220,102 +227,79 @@ describe("task tool", () => {
 		expect(textOf(result.content[0])).toContain("duplicate descriptions");
 	});
 
-	it("foreground execution returns the subagent's stdout as content", async () => {
-		const agentDir = newAgentDir();
-		const fixture = writeFixture(agentDir);
-		envBackup.argv1 = process.argv[1];
-		process.argv[1] = fixture;
-		try {
-			const pi = mockPi();
-			const result = await pi.tools[0].execute!(
-				"call-1",
-				{ prompt: "hello", description: "fg" },
-				undefined,
-				undefined,
-				{} as ExtensionToolContext,
-			);
-			expect(result.isError).toBe(false);
-			expect(textOf(result.content[0])).toContain("subagent ok: -p hello --no-session");
-		} finally {
-			process.argv[1] = envBackup.argv1;
-		}
+	it("foreground execution returns the subagent text as content", async () => {
+		newAgentDir();
+		runnerMock.runInProcess.mockResolvedValueOnce({ text: "subagent ok: hello", aborted: false });
+		const pi = mockPi();
+		const result = await pi.tools[0].execute!(
+			"call-1",
+			{ prompt: "hello", description: "fg" },
+			undefined,
+			undefined,
+			{} as ExtensionToolContext,
+		);
+		expect(result.isError).toBe(false);
+		expect(textOf(result.content[0])).toContain("subagent ok: hello");
 	});
 
 	it("foreground batch runs every item and joins their reports", async () => {
-		const agentDir = newAgentDir();
-		const fixture = writeFixture(agentDir);
-		envBackup.argv1 = process.argv[1];
-		process.argv[1] = fixture;
-		try {
-			const pi = mockPi();
-			const result = await pi.tools[0].execute!(
-				"call-1",
-				{
-					tasks: [
-						{ prompt: "a", description: "A" },
-						{ prompt: "b", description: "B" },
-					],
-				},
-				undefined,
-				undefined,
-				{} as ExtensionToolContext,
-			);
-			expect(result.isError).toBe(false);
-			expect(textOf(result.content[0])).toContain("subagent ok: -p a --no-session");
-			expect(textOf(result.content[0])).toContain("subagent ok: -p b --no-session");
-		} finally {
-			process.argv[1] = envBackup.argv1;
-		}
+		newAgentDir();
+		runnerMock.runInProcess
+			.mockResolvedValueOnce({ text: "subagent ok: a", aborted: false })
+			.mockResolvedValueOnce({ text: "subagent ok: b", aborted: false });
+		const pi = mockPi();
+		const result = await pi.tools[0].execute!(
+			"call-1",
+			{
+				tasks: [
+					{ prompt: "a", description: "A" },
+					{ prompt: "b", description: "B" },
+				],
+			},
+			undefined,
+			undefined,
+			{} as ExtensionToolContext,
+		);
+		expect(result.isError).toBe(false);
+		expect(textOf(result.content[0])).toContain("subagent ok: a");
+		expect(textOf(result.content[0])).toContain("subagent ok: b");
 	});
 
 	it("background execution starts the task and delivers the result as a follow-up", async () => {
 		const agentDir = newAgentDir();
-		const fixture = writeFixture(agentDir);
-		envBackup.argv1 = process.argv[1];
-		process.argv[1] = fixture;
-		process.env.FIXTURE_SLEEP = "300";
-		try {
-			const pi = mockPi();
-			const result = await pi.tools[0].execute!(
-				"call-1",
-				{ prompt: "bg work", description: "bg", run_in_background: true },
-				undefined,
-				undefined,
-				{} as ExtensionToolContext,
-			);
-			const text = textOf(result.content[0]);
-			const taskId = /started background task (\S+):/.exec(text)![1];
-			const logFile = /log: (\S+)/.exec(text)![1];
-			expect(logFile).toBe(join(agentDir, "tasks", `${taskId}.log`));
-			// The result is delivered as a follow-up user message when the process exits.
-			await waitFor(() => pi.messages.length === 1);
-			const sent = pi.messages[0] as { content: string; options: { deliverAs: string } };
-			expect(sent.options.deliverAs).toBe("followUp");
-			expect(String(sent.content)).toContain(taskId);
-		} finally {
-			process.argv[1] = envBackup.argv1;
-		}
+		runnerMock.runInProcess.mockImplementation(async () => ({ text: "bg result", aborted: false }));
+		const pi = mockPi();
+		const result = await pi.tools[0].execute!(
+			"call-1",
+			{ prompt: "bg work", description: "bg", run_in_background: true },
+			undefined,
+			undefined,
+			{} as ExtensionToolContext,
+		);
+		const text = textOf(result.content[0]);
+		const taskId = /started background task (\S+):/.exec(text)![1];
+		const logFile = /log: (\S+)/.exec(text)![1];
+		expect(logFile).toBe(join(agentDir, "tasks", `${taskId}.log`));
+		// The result is delivered as a follow-up user message when the run finishes.
+		await waitFor(() => pi.messages.length === 1);
+		const sent = pi.messages[0] as { content: string; options: { deliverAs: string } };
+		expect(sent.options.deliverAs).toBe("followUp");
+		expect(String(sent.content)).toContain(taskId);
+		expect(String(sent.content)).toContain("bg result");
 	});
 
-	it("foreground execution reports non-zero exits as errors", async () => {
-		const agentDir = newAgentDir();
-		const fixture = join(agentDir, "fail.mjs");
-		writeFileSync(fixture, "process.exit(3);");
-		envBackup.argv1 = process.argv[1];
-		process.argv[1] = fixture;
-		try {
-			const pi = mockPi();
-			const result = await pi.tools[0].execute!(
-				"call-1",
-				{ prompt: "p", description: "d" },
-				undefined,
-				undefined,
-				{} as ExtensionToolContext,
-			);
-			expect(result.isError).toBe(true);
-			expect(textOf(result.content[0])).toContain("exited with code 3");
-		} finally {
-			process.argv[1] = envBackup.argv1;
-		}
+	it("foreground execution reports runner errors as errors", async () => {
+		newAgentDir();
+		runnerMock.runInProcess.mockResolvedValueOnce({ text: "", error: "model failed", aborted: false });
+		const pi = mockPi();
+		const result = await pi.tools[0].execute!(
+			"call-1",
+			{ prompt: "p", description: "d" },
+			undefined,
+			undefined,
+			{} as ExtensionToolContext,
+		);
+		expect(result.isError).toBe(true);
+		expect(textOf(result.content[0])).toContain("model failed");
 	});
 });
