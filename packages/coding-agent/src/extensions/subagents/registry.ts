@@ -1,0 +1,159 @@
+/**
+ * Background task registry for the `task` tool.
+ *
+ * A background task is a detached child process writing its combined output to a
+ * log file under the agent dir. The registry keeps the record, watches for exit,
+ * and reports the tail of the log as the task result. Watchers are unref'd so a
+ * pending task never keeps the parent process alive.
+ */
+
+import { type ChildProcess, spawn } from "node:child_process";
+import { existsSync, mkdirSync, openSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export type TaskStatus = "running" | "completed" | "failed" | "killed";
+
+export interface TaskRecord {
+	id: string;
+	description: string;
+	prompt: string;
+	model: string | undefined;
+	pid: number | undefined;
+	logFile: string;
+	startedAt: number;
+	finishedAt: number | undefined;
+	exitCode: number | null | undefined;
+	status: TaskStatus;
+}
+
+const TAIL_BYTES = 8000;
+
+function agentDir(): string {
+	const env = process.env.PI_AGENT_DIR?.trim();
+	if (env) return env.replace(/^~/, homedir());
+	return join(homedir(), ".pi", "agent");
+}
+
+export class TaskRegistry {
+	private readonly tasks = new Map<string, TaskRecord>();
+	private readonly procs = new Map<string, ChildProcess>();
+	private readonly onFinished: (task: TaskRecord) => void;
+	private seq = 0;
+
+	constructor(options: { onFinished: (task: TaskRecord) => void }) {
+		this.onFinished = options.onFinished;
+	}
+
+	private nextId(): string {
+		this.seq += 1;
+		return `t${Date.now().toString(36)}-${this.seq}`;
+	}
+
+	private taskDir(): string {
+		const dir = join(agentDir(), "tasks");
+		if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+		return dir;
+	}
+
+	register(input: {
+		description: string;
+		prompt: string;
+		model: string | undefined;
+		child: ChildProcess;
+		/** Pre-allocated id + log path, when the caller spawned first. */
+		id?: string;
+		logFile?: string;
+	}): TaskRecord {
+		const id = input.id ?? this.nextId();
+		const logFile = input.logFile ?? join(this.taskDir(), `${id}.log`);
+		const record: TaskRecord = {
+			id,
+			description: input.description,
+			prompt: input.prompt,
+			model: input.model,
+			pid: input.child.pid,
+			logFile,
+			startedAt: Date.now(),
+			finishedAt: undefined,
+			exitCode: undefined,
+			status: "running",
+		};
+		this.tasks.set(id, record);
+		this.procs.set(id, input.child);
+		input.child.on("exit", (code) => {
+			record.finishedAt = Date.now();
+			record.exitCode = code;
+			record.status = code === 0 ? "completed" : "failed";
+			this.procs.delete(id);
+			this.onFinished(record);
+		});
+		return record;
+	}
+
+	/**
+	 * Spawn a detached background task whose combined output goes to its log file.
+	 * The watcher is unref'd, so a running task never keeps the parent alive.
+	 */
+	start(input: {
+		description: string;
+		prompt: string;
+		model: string | undefined;
+		args: string[];
+		env: NodeJS.ProcessEnv;
+	}): TaskRecord {
+		// Spawn first, then register with the real child: register() attaches the
+		// exit listener, so a placeholder without `.on()` cannot be passed.
+		// The log path comes from the record, so the fd is opened after spawn with
+		// a path derived the same way — use a pre-register path helper.
+		const id = this.nextId();
+		const logFile = join(this.taskDir(), `${id}.log`);
+		const logFd = openSync(logFile, "a");
+		const child = spawn(process.execPath, input.args, {
+			env: input.env,
+			detached: true,
+			stdio: ["ignore", logFd, logFd],
+		});
+		child.unref();
+		return this.register({
+			description: input.description,
+			prompt: input.prompt,
+			model: input.model,
+			child,
+			id,
+			logFile,
+		});
+	}
+
+	list(): TaskRecord[] {
+		return [...this.tasks.values()].sort((a, b) => b.startedAt - a.startedAt);
+	}
+
+	get(id: string): TaskRecord | undefined {
+		return this.tasks.get(id);
+	}
+
+	/** Kill a running task. Returns false when it is not running. */
+	kill(id: string): boolean {
+		const child = this.procs.get(id);
+		const record = this.tasks.get(id);
+		if (!child || !record || record.status !== "running") return false;
+		child.kill("SIGTERM");
+		record.status = "killed";
+		record.finishedAt = Date.now();
+		this.procs.delete(id);
+		return true;
+	}
+
+	/** Tail of a task's log, for result text and /tasks display. */
+	static tail(record: TaskRecord, bytes = TAIL_BYTES): string {
+		if (!existsSync(record.logFile)) return "";
+		try {
+			const buffer = readFileSync(record.logFile);
+			const slice = buffer.subarray(Math.max(0, buffer.length - bytes));
+			return slice.toString("utf8");
+		} catch {
+			return "";
+		}
+	}
+}

@@ -1115,6 +1115,21 @@ const dict: Record<string, string> = {
 	"overridden: ${}": "已覆盖：${}",
 	resources: "资源",
 	tools: "工具",
+	Task: "子任务",
+	"Run a subagent: a nested pi process with its own context and tools. Use it for long or independent work (audits, repository sweeps, deep research) so the parent context stays free; run several in parallel with run_in_background. The result is the subagent's final text.":
+		"执行子代理：一个有自己的 context 与工具的嵌套 pi 进程。用于长期或独立的工作（审计、仓库扫荡、深度研究），让父层 context 保持空闲；可用 run_in_background 并行执行多个。结果是子代理的最终回复。",
+	"Delegate a self-contained task to a subagent with its own context": "把独立任务委派给有自己 context 的子代理",
+	"Give the subagent everything it needs in `prompt`; it cannot see this conversation.":
+		"在 prompt 里给子代理所需的一切；它看不到这个对话。",
+	"Prefer run_in_background for long work and keep going; the result arrives as a message.":
+		"长期工作优先用 run_in_background 然后继续；结果会以消息送达。",
+	"List background tasks and their logs": "列出后台任务与其日志",
+	"Background tasks": "后台任务",
+	"No background tasks": "没有后台任务",
+	"View log tail": "检视日志尾部",
+	"(log empty)": "（日志为空）",
+	"Kill task": "结束任务",
+	Close: "关闭",
 };
 
 export default dict;
