@@ -119,9 +119,8 @@ const QWEN_THINKING_MODEL_CASES: QwenTokenPlanModelCase[] = [
 
 const QWEN_REASONING_EFFORT_MODELS = ["deepseek-v4-pro", "glm-5", "glm-5.1", "glm-5.2"] as const;
 const QWEN38_MODELS = ["qwen3.8-flash", "qwen3.8-max"] as const;
-
-// Catalog update (2026-11-28) added `low` reasoning_effort to these Individual models.
-const QWEN_LOW_EFFORT_MODELS = new Set(["deepseek-v4-flash-0731", "deepseek-v4-pro-0813", "glm-5.3"]);
+// Alibaba's DeepSeek API docs list low only for these (models.dev #14664); the undated deepseek-v4-pro stays without it.
+const LOW_EFFORT_MODEL_IDS = new Set(["deepseek-v4-flash-0731", "deepseek-v4-pro-0813", "glm-5.3"]);
 
 const QWEN_REASONING_EFFORT_MODEL_CASES: QwenTokenPlanModelCase[] = [
 	...(["qwen-token-plan", "qwen-token-plan-cn"] as const).flatMap((provider) =>
@@ -245,7 +244,7 @@ describe("Qwen Token Plan models", () => {
 
 			expect(model.thinkingLevelMap).toMatchObject({
 				minimal: null,
-				low: QWEN_LOW_EFFORT_MODELS.has(modelId) ? "low" : null,
+				low: LOW_EFFORT_MODEL_IDS.has(modelId) ? "low" : null,
 				medium: null,
 				high: "high",
 				xhigh: null,
