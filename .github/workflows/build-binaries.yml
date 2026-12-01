@@ -369,6 +369,12 @@ jobs:
       - name: Build the pi-env daemon for tests
         run: npm run build:daemon --workspace packages/env
 
+
+      # apps/p3（上游 594 筆帶進的新 app）的 @earendil-works/p3/v1 subpath
+      # 指向 dist/，根 build 只涵蓋 packages/*，沒建 p3 會讓 p3 的測試
+      # 在 "Cannot find package '@earendil-works/p3/v1'" 紅掉。
+      - name: Build apps/p3 for tests
+        run: npm run build --workspace apps/p3
       - name: Test
         run: npm test
 
