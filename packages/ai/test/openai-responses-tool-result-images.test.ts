@@ -10,7 +10,6 @@ import { hasAzureOpenAICredentials, resolveAzureDeploymentName } from "./azure-u
 import { codexModelAvailable, resolveApiKey } from "./oauth.ts";
 
 const codexAvailable = await codexModelAvailable("gpt-6.1-sol");
-const codexToken = await resolveApiKey("openai-codex");
 type StreamOptionsWithExtras = StreamOptions & Record<string, unknown>;
 
 const __filename = fileURLToPath(import.meta.url);

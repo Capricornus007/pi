@@ -78,7 +78,7 @@ export class ExtensionSelectorComponent extends Container {
 				rawKeyHint("↑↓", t("navigate")) +
 					"  " +
 					(this.onToggle
-						? rawKeyHint("space", t("toggle")) + "  " + keyHint("tui.select.confirm", t("finish"))
+						? `${rawKeyHint("space", t("toggle"))}  ${keyHint("tui.select.confirm", t("finish"))}`
 						: keyHint("tui.select.confirm", t("select"))) +
 					"  " +
 					keyHint("tui.select.cancel", t("cancel")),

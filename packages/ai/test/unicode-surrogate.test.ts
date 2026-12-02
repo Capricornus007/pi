@@ -4,7 +4,6 @@ import { complete, getModel } from "../src/compat.ts";
 import type { Api, Context, Model, StreamOptions, ToolResultMessage } from "../src/types.ts";
 
 const codexAvailable = await codexModelAvailable("gpt-6.1-sol");
-const codexToken = await resolveApiKey("openai-codex");
 type StreamOptionsWithExtras = StreamOptions & Record<string, unknown>;
 
 import { hasAzureOpenAICredentials, resolveAzureDeploymentName } from "./azure-utils.ts";

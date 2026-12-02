@@ -35,7 +35,6 @@ import type { Api, AssistantMessage, Context, Message, Model, Tool, ToolResultMe
 import { providerReachable, resolveApiKey } from "./oauth.ts";
 
 const radiusReachable = await providerReachable("radius", "RADIUS_API_KEY");
-const codexToken = await resolveApiKey("openai-codex");
 const radiusKey = process.env.RADIUS_API_KEY ?? (await resolveApiKey("radius"));
 const anthropicKey = getEnvApiKey("anthropic") ?? (await resolveApiKey("anthropic"));
 

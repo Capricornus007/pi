@@ -173,7 +173,7 @@ describe("TaskRegistry", () => {
 		};
 		expect(TaskRegistry.tail(record)).toBe("");
 
-		writeFileSync(record.logFile, "x".repeat(100) + "END");
+		writeFileSync(record.logFile, `${"x".repeat(100)}END`);
 		expect(TaskRegistry.tail(record, 3)).toBe("END");
 		expect(TaskRegistry.tail(record)).toContain("END");
 	});

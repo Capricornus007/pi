@@ -9,7 +9,10 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "f
 import { homedir } from "os";
 import { dirname, join } from "path";
 import type { OAuthCredentials } from "../src/auth/types.ts";
-import { builtinProviders } from "../src/providers/all.ts";
+import { builtinProviders, getBuiltinModel } from "../src/providers/all.ts";
+
+/** Model the generic provider probe uses: every builtin provider has it. */
+const DEFAULT_PROBE_MODEL = "claude-sonnet-4-6";
 
 const AUTH_PATH = join(homedir(), ".pi", "agent", "auth.json");
 
@@ -102,8 +105,9 @@ export function codexModelAvailable(model: string): Promise<boolean> {
 		const token = await resolveApiKey("openai-codex");
 		if (!token) return false;
 		try {
-			const { complete, getModel } = await import("../src/compat.ts");
-			const target = getModel("openai-codex", model);
+			const { complete } = await import("../src/compat.ts");
+			// The caller names a model id the caller knows exists; the catalog type is a closed union.
+			const target = getBuiltinModel("openai-codex", model as never);
 			const response = await complete(
 				target,
 				{
@@ -140,8 +144,8 @@ export function providerReachable(provider: string, fallbackEnvKey?: string): Pr
 		const token = key ?? (await resolveApiKey(provider));
 		if (!token) return false;
 		try {
-			const { complete, getModel } = await import("../src/compat.ts");
-			const target = getModel(provider);
+			const { complete } = await import("../src/compat.ts");
+			const target = getBuiltinModel(provider as never, DEFAULT_PROBE_MODEL as never);
 			const response = await complete(
 				target,
 				{
