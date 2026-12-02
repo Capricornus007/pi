@@ -51,6 +51,10 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --ignore-scripts
+        env:
+          # The lockfile already pins every version; the repo .npmrc min-release-age gate must
+          # not block a version the lockfile already resolved and committed.
+          npm_config_min_release_age: 0
 
       # The web UI imports pi-ai, whose generated model data is not committed.
       - name: Hydrate model data

@@ -23,6 +23,10 @@ jobs:
 
       - name: Install dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
+        env:
+          # The lockfile already pins every version; the repo .npmrc min-release-age gate must
+          # not block a version the lockfile already resolved and committed.
+          npm_config_min_release_age: 0
 
       - name: Audit production vulnerabilities
         run: node scripts/npm-audit.mjs

@@ -341,6 +341,10 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --ignore-scripts
+        env:
+          # The lockfile already pins every version; the repo .npmrc min-release-age gate must
+          # not block a version the lockfile already resolved and committed.
+          npm_config_min_release_age: 0
 
       - name: Download pi-env daemons
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

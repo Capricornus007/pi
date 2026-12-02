@@ -324,6 +324,10 @@ jobs:
       - name: Install dependencies
         working-directory: ${{ steps.workdir.outputs.name }}
         run: npm ci --ignore-scripts
+        env:
+          # The lockfile already pins every version; the repo .npmrc min-release-age gate must
+          # not block a version the lockfile already resolved and committed.
+          npm_config_min_release_age: 0
 
       - name: Build
         working-directory: ${{ steps.workdir.outputs.name }}
