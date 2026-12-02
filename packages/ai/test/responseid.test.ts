@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { complete, getModel } from "../src/compat.ts";
 import type { Api, Context, Model, StreamOptions } from "../src/types.ts";
 import { hasAzureOpenAICredentials, resolveAzureDeploymentName } from "./azure-utils.ts";
-import { resolveApiKey } from "./oauth.ts";
+import { codexModelAvailable, resolveApiKey } from "./oauth.ts";
 
+const codexAvailable = await codexModelAvailable("gpt-6.1-sol");
+const codexToken = await resolveApiKey("openai-codex");
 type StreamOptionsWithExtras = StreamOptions & Record<string, unknown>;
 
 const oauthTokens = await Promise.all([resolveApiKey("github-copilot"), resolveApiKey("openai-codex")]);
@@ -111,7 +113,7 @@ describe("responseId E2E Tests", () => {
 		);
 	});
 
-	describe("OpenAI Codex Provider", () => {
+	describe.skipIf(!codexAvailable)("OpenAI Codex Provider", () => {
 		it.skipIf(!openaiCodexToken)("should expose responseId", { retry: 3, timeout: 30000 }, async () => {
 			const llm = getModel("openai-codex", "gpt-6.1-sol");
 			await expectResponseId(llm, { apiKey: openaiCodexToken });

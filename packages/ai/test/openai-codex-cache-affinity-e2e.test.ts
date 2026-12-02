@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { complete, getModel } from "../src/compat.ts";
 import type { Context } from "../src/types.ts";
-import { resolveApiKey } from "./oauth.ts";
+import { codexModelAvailable, resolveApiKey } from "./oauth.ts";
 
+const codexAvailable = await codexModelAvailable("gpt-6.1-sol");
 const codexToken = await resolveApiKey("openai-codex");
 
 describe("openai-codex cache affinity e2e", () => {
-	it.skipIf(!codexToken)("handles SSE requests with aligned cache-affinity identifiers", async () => {
+	it.skipIf(!codexAvailable)("handles SSE requests with aligned cache-affinity identifiers", async () => {
 		const model = getModel("openai-codex", "gpt-6.1-sol");
 		const sessionId = "0195d6e4-4cf9-7f44-a2d8-f8f7f49ee9d3";
 		const context: Context = {

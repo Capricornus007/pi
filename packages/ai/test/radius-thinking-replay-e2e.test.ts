@@ -32,8 +32,10 @@ import { describe, expect, it } from "vitest";
 import { completeSimple, getModel } from "../src/compat.ts";
 import { getEnvApiKey } from "../src/env-api-keys.ts";
 import type { Api, AssistantMessage, Context, Message, Model, Tool, ToolResultMessage } from "../src/types.ts";
-import { resolveApiKey } from "./oauth.ts";
+import { providerReachable, resolveApiKey } from "./oauth.ts";
 
+const radiusReachable = await providerReachable("radius", "RADIUS_API_KEY");
+const codexToken = await resolveApiKey("openai-codex");
 const radiusKey = process.env.RADIUS_API_KEY ?? (await resolveApiKey("radius"));
 const anthropicKey = getEnvApiKey("anthropic") ?? (await resolveApiKey("anthropic"));
 
@@ -117,7 +119,7 @@ describe("replayed Claude thinking stays in context", () => {
 		expect(added).toBeGreaterThan(0.5 * reply.usage.output);
 	});
 
-	it.skipIf(!radiusKey)("radius keeps it", { timeout: 180000 }, async () => {
+	it.skipIf(!radiusKey || !radiusReachable)("radius keeps it", { timeout: 180000 }, async () => {
 		const model = getModel("radius", "claude-opus-5-5");
 		const { reply, result } = await thinkingTurn(model, radiusKey!);
 		// Cause: without this level, the replayed block has no effort marker and Anthropic drops it.
@@ -127,15 +129,19 @@ describe("replayed Claude thinking stays in context", () => {
 		expect(added, "radius dropped the replayed thinking").toBeGreaterThan(0.5 * reply.usage.output);
 	});
 
-	it.skipIf(!radiusKey)("radius keeps it when the client supplies the level", { timeout: 180000 }, async () => {
-		const model = getModel("radius", "claude-opus-5-5");
-		const { reply, result } = await thinkingTurn(model, radiusKey!);
-		const added = await replayedThinkingTokens(
-			model,
-			radiusKey!,
-			{ ...reply, providerThinkingLevel: "high" },
-			result,
-		);
-		expect(added).toBeGreaterThan(0.5 * reply.usage.output);
-	});
+	it.skipIf(!radiusKey || !radiusReachable)(
+		"radius keeps it when the client supplies the level",
+		{ timeout: 180000 },
+		async () => {
+			const model = getModel("radius", "claude-opus-5-5");
+			const { reply, result } = await thinkingTurn(model, radiusKey!);
+			const added = await replayedThinkingTokens(
+				model,
+				radiusKey!,
+				{ ...reply, providerThinkingLevel: "high" },
+				result,
+			);
+			expect(added).toBeGreaterThan(0.5 * reply.usage.output);
+		},
+	);
 });

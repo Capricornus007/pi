@@ -6,11 +6,13 @@ import type { Api, Context, Model, Tool, ToolResultMessage } from "../src/compat
 import { complete, getModel } from "../src/compat.ts";
 import type { StreamOptions } from "../src/types.ts";
 
+const codexAvailable = await codexModelAvailable("gpt-6.1-sol");
+const codexToken = await resolveApiKey("openai-codex");
 type StreamOptionsWithExtras = StreamOptions & Record<string, unknown>;
 
 import { hasAzureOpenAICredentials, resolveAzureDeploymentName } from "./azure-utils.ts";
 import { hasBedrockCredentials } from "./bedrock-utils.ts";
-import { resolveApiKey } from "./oauth.ts";
+import { codexModelAvailable, resolveApiKey } from "./oauth.ts";
 
 // Resolve OAuth tokens at module level (async, runs before tests)
 const oauthTokens = await Promise.all([
@@ -530,7 +532,7 @@ describe("Tool Results with Images", () => {
 		);
 	});
 
-	describe("OpenAI Codex Provider", () => {
+	describe.skipIf(!codexAvailable)("OpenAI Codex Provider", () => {
 		it.skipIf(!openaiCodexToken)(
 			"gpt-6.1-sol - should handle tool result with only image",
 			{ retry: 3, timeout: 30000 },

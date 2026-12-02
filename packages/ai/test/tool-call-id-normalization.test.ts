@@ -14,11 +14,12 @@ import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
 import { completeSimple, getEnvApiKey, getModel } from "../src/compat.ts";
 import type { AssistantMessage, Message, Tool, ToolResultMessage } from "../src/types.ts";
-import { resolveApiKey } from "./oauth.ts";
+import { codexModelAvailable, resolveApiKey } from "./oauth.ts";
 
 // Resolve API keys
 const copilotToken = await resolveApiKey("github-copilot");
 const openrouterKey = getEnvApiKey("openrouter");
+const codexAvailable = await codexModelAvailable("gpt-6.1-sol");
 const codexToken = await resolveApiKey("openai-codex");
 
 // Simple echo tool for testing
@@ -112,7 +113,7 @@ describe("Tool Call ID Normalization - Live Handoff", () => {
 		60000,
 	);
 
-	it.skipIf(!copilotToken || !codexToken)(
+	it.skipIf(!copilotToken || !codexAvailable)(
 		"github-copilot -> openai-codex should normalize pipe-separated IDs",
 		async () => {
 			const copilotModel = getModel("github-copilot", "gpt-6-luna");
@@ -262,7 +263,7 @@ describe("Tool Call ID Normalization - Prefilled Context", () => {
 		30000,
 	);
 
-	it.skipIf(!codexToken)(
+	it.skipIf(!codexAvailable)(
 		"openai-codex should handle prefilled context with long pipe-separated IDs",
 		async () => {
 			const model = getModel("openai-codex", "gpt-6.1-sol");

@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { getModel, getModels, stream } from "../src/compat.ts";
 import type { Api, Context, Model, StreamOptions } from "../src/types.ts";
 
+const codexAvailable = await codexModelAvailable("gpt-6.1-sol");
 type StreamOptionsWithExtras = StreamOptions & Record<string, unknown>;
 
 import { hasAzureOpenAICredentials, resolveAzureDeploymentName } from "./azure-utils.ts";
 import { hasBedrockCredentials } from "./bedrock-utils.ts";
 import { hasCloudflareAiGatewayCredentials, hasCloudflareWorkersAICredentials } from "./cloudflare-utils.ts";
-import { resolveApiKey } from "./oauth.ts";
+import { codexModelAvailable, resolveApiKey } from "./oauth.ts";
 
 // Resolve OAuth tokens at module level (async, runs before tests)
 const oauthTokens = await Promise.all([
@@ -360,7 +361,7 @@ describe("Token Statistics on Abort", () => {
 		);
 	});
 
-	describe("OpenAI Codex Provider", () => {
+	describe.skipIf(!codexAvailable)("OpenAI Codex Provider", () => {
 		it.skipIf(!openaiCodexToken)(
 			"gpt-6.1-sol - should include token stats when aborted mid-stream",
 			{ retry: 3, timeout: 30000 },

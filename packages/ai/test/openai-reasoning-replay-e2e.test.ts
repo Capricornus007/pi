@@ -10,8 +10,9 @@ import type {
 	SimpleStreamOptions,
 	ThinkingLevel,
 } from "../src/types.ts";
-import { resolveApiKey } from "./oauth.ts";
+import { codexModelAvailable, resolveApiKey } from "./oauth.ts";
 
+const codexReasonAvailable = await codexModelAvailable("gpt-6.2-sol");
 const codexToken = await resolveApiKey("openai-codex");
 
 interface Target {
@@ -19,15 +20,23 @@ interface Target {
 	// GPT-6.2 is the first model that removes reasoning after edits of earlier input.
 	model: Model<Api>;
 	apiKey: string | undefined;
+	/** False when this credential cannot use the model right now. */
+	available: boolean;
 	options?: SimpleStreamOptions;
 }
 
 const targets: Target[] = [
-	{ name: "OpenAI", model: getModel("openai", "gpt-6.2-sol"), apiKey: process.env.OPENAI_API_KEY },
+	{
+		name: "OpenAI",
+		model: getModel("openai", "gpt-6.2-sol"),
+		apiKey: process.env.OPENAI_API_KEY,
+		available: Boolean(process.env.OPENAI_API_KEY),
+	},
 	{
 		name: "Codex over SSE",
 		model: getModel("openai-codex", "gpt-6.2-sol"),
 		apiKey: codexToken,
+		available: codexReasonAvailable,
 		options: { transport: "sse" },
 	},
 	{
@@ -35,6 +44,7 @@ const targets: Target[] = [
 		name: "Codex over WebSocket",
 		model: getModel("openai-codex", "gpt-6.2-sol"),
 		apiKey: codexToken,
+		available: codexReasonAvailable,
 		options: { transport: "websocket", sessionId: "pi-e2e-reasoning-replay" },
 	},
 ];
@@ -71,7 +81,7 @@ describe.each(targets)("$name reasoning replay conformance", (target) => {
 		return result;
 	}
 
-	it.skipIf(!target.apiKey)(
+	it.skipIf(!target.apiKey || (target.name.startsWith("Codex") && !target.available))(
 		"replays reasoning without removals until earlier input is edited",
 		{ timeout: 300000 },
 		async () => {
