@@ -14,7 +14,7 @@
 	"devDependencies": {
 		"@earendil-works/pi-ai": "1.7.0",
 		"@earendil-works/pi-coding-agent": "1.7.0",
-		"@types/node": "22.19.19",
+		"@types/node": "26.6.11",
 		"@vitest-evals/core": "0.15.0",
 		"vitest": "4.1.12",
 		"vitest-evals": "0.15.0"

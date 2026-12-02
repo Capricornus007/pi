@@ -251,16 +251,20 @@ function getAnthropicCompat(model: Model<"anthropic-messages">) {
 	};
 }
 
+/** Blocks a `role: "system"` message may carry: text and mid-conversation tool changes. */
+type SystemMessageBlock = Extract<
+	ContentBlockParam,
+	{ type: "text" } | { type: "tool_addition" } | { type: "tool_removal" }
+>;
+
 /**
  * Message threads: the server keeps the conversation of a thread, so a request can continue
  * from the previous reply and send only the new messages. pi still builds the full request;
  * `prepareThreadRequest()` compares it with the previous request of the session and sends
- * only the new part when nothing earlier changed.
+ * only the new part when nothing earlier changed. The SDK types the `thread` field of the beta
+ * messages request, so a thread request is just a streaming request.
  */
-type ThreadParam = { type: "create" } | { type: "continue"; previous_message_id: string };
-
-/** The pinned SDK types do not include the `thread` request field yet. */
-type ThreadedParams = MessageCreateParamsStreaming & { thread?: ThreadParam };
+type ThreadedParams = MessageCreateParamsStreaming;
 
 interface ThreadEntry {
 	/** Number of messages in the last full request as sent plus the converted reply. */
@@ -1400,13 +1404,16 @@ function buildParams(
 	}
 
 	// Temperature is incompatible with extended thinking and unsupported on Claude Opus 4.7+.
+	// The SDK dropped the deprecated `temperature` field from the beta messages request, so it is
+	// sent as an extra body field here.
 	if (
 		options?.temperature !== undefined &&
 		!options?.thinkingEnabled &&
 		model.compat?.supportsMidConvoEffort !== true &&
 		compat.supportsTemperature
 	) {
-		params.temperature = options.temperature;
+		const withTemperature = params as typeof params & { temperature?: number };
+		withTemperature.temperature = options.temperature;
 	}
 
 	const toolCacheControl = compat.supportsCacheControlOnTools ? cacheControl : undefined;
@@ -1532,7 +1539,8 @@ function convertMessages(
 			// Later system messages only reach this point when the model accepts them natively;
 			// otherwise the transcript was collapsed into the leading message before conversion.
 			const text = renderSystemMessageUpdate(msg);
-			const blocks: ContentBlockParam[] = [];
+			// A `role: "system"` message carries text and tool-change blocks only.
+			const blocks: SystemMessageBlock[] = [];
 			if (text.length > 0) blocks.push({ type: "text", text: sanitizeSurrogates(text) });
 			if (convertToolDefinitions) {
 				const added = msg.toolsAdded ?? [];
