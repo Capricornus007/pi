@@ -6,6 +6,9 @@ import { modelsDevChatModels, modelsDevCost } from "../sources/models-dev.ts";
 // Tool-call streaming (`tool_stream`) is rejected by the GLM-4.5 generation.
 const TOOL_STREAM_UNSUPPORTED_MODEL_IDS = new Set(["glm-4.5", "glm-4.5-air", "glm-4.5-flash", "glm-4.5v"]);
 
+/** Coding Plan-only models with no pay-as-you-go API price; always report zero cost. */
+const ZERO_COST_CODING_PLAN_IDS = new Set(["glm-5.2-highspeed", "glm-5.4"]);
+
 /** The Z.AI coding plans. The international and China plans list the same models. */
 export function zaiCodingPlanModels(ctx: ProviderContext, source: string, baseUrl: string) {
 	// Coding-plan entries carry plan prices; show the pay-as-you-go API rates.
@@ -22,7 +25,16 @@ export function zaiCodingPlanModels(ctx: ProviderContext, source: string, baseUr
 			return {
 				...model,
 				...(thinkingLevelMap ? { thinkingLevelMap } : {}),
-				cost: modelsDevCost(apiModel?.source.cost ? apiModel.cost : source.cost),
+				// Coding Plan 型號大多借用同 id 的 API 價格（方案本身沒定價）。
+				// 但這兩個是方案專屬／無對應 API 計價，上游 models.dev 後來誤把
+				// glm-5.2 的價格掛到它們身上，仍須強制為 0。
+				cost: modelsDevCost(
+					ZERO_COST_CODING_PLAN_IDS.has(model.id)
+						? { input: 0, output: 0 }
+						: apiModel?.source.cost
+							? apiModel.cost
+							: source.cost,
+				),
 				compat: {
 					thinkingFormat: "zai",
 					...(thinkingLevelMap ? { supportsReasoningEffort: true } : {}),
