@@ -22,6 +22,7 @@ import { hasBedrockCredentials } from "./bedrock-utils.ts";
 import { codexModelAvailable, resolveApiKey } from "./oauth.ts";
 
 const codexAvailable = await codexModelAvailable("gpt-6.1-sol");
+const codex56Available = await codexModelAvailable("gpt-5.6-sol");
 // Resolve OAuth tokens at module level (async, runs before tests)
 const oauthTokens = await Promise.all([resolveApiKey("github-copilot"), resolveApiKey("openai-codex")]);
 const [githubCopilotToken, openaiCodexToken] = oauthTokens;
@@ -227,7 +228,7 @@ describe("Context overflow error handling", () => {
 	// Uses ChatGPT Plus/Pro subscription via OAuth
 	// =============================================================================
 
-	describe("OpenAI Codex (OAuth)", () => {
+	describe.skipIf(!codex56Available)("OpenAI Codex (OAuth)", () => {
 		it.skipIf(!openaiCodexToken)(
 			"gpt-5.6-sol - should detect overflow via isContextOverflow",
 			async () => {
