@@ -68,6 +68,23 @@
 		"typescript": "7.0.2",
 		"yaml": "2.9.0"
 	},
+	"optionalDependencies": {
+		"@rolldown/binding-android-arm-eabi": "1.2.14",
+		"@rolldown/binding-android-arm64": "1.2.14",
+		"@rolldown/binding-darwin-arm64": "1.2.14",
+		"@rolldown/binding-darwin-x64": "1.2.14",
+		"@rolldown/binding-freebsd-x64": "1.2.14",
+		"@rolldown/binding-linux-arm-gnueabihf": "1.2.14",
+		"@rolldown/binding-linux-arm64-gnu": "1.2.14",
+		"@rolldown/binding-linux-arm64-musl": "1.2.14",
+		"@rolldown/binding-linux-ppc64-gnu": "1.2.14",
+		"@rolldown/binding-linux-s390x-gnu": "1.2.14",
+		"@rolldown/binding-linux-x64-gnu": "1.2.14",
+		"@rolldown/binding-linux-x64-musl": "1.2.14",
+		"@rolldown/binding-openharmony-arm64": "1.2.14",
+		"@rolldown/binding-win32-arm64-msvc": "1.2.14",
+		"@rolldown/binding-win32-x64-msvc": "1.2.14"
+	},
 	"engines": {
 		"node": ">=22.19.0"
 	},
