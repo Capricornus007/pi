@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type PlatformPath, posix, win32 } from "node:path";
+import * as pathApi from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import type { Context } from "@earendil-works/chord/context";
@@ -65,11 +65,11 @@ type RemoteFileInfo = { name: string; kind: FileKind | "other"; size: number; mt
 type RemoteDirEntry = { name: string; raw?: number[]; info?: RemoteFileInfo; error?: Json };
 
 /** Node's path rules of the remote system. */
-export async function remotePath(connection: Connection): Promise<PlatformPath> {
-	return nodePlatform(await connection.info()).platform === "win32" ? win32 : posix;
+export async function remotePath(connection: Connection): Promise<pathApi.PlatformPath> {
+	return nodePlatform(await connection.info()).platform === "win32" ? pathApi.win32 : pathApi.posix;
 }
 
-function toInfo(path: string, remote: RemoteFileInfo, paths: PlatformPath): Result<FileInfo, FileError> {
+function toInfo(path: string, remote: RemoteFileInfo, paths: pathApi.PlatformPath): Result<FileInfo, FileError> {
 	if (remote.kind === "other") return err(new FileError("invalid", "Unsupported file type", path));
 	return ok({
 		name: paths.basename(path),
@@ -375,7 +375,7 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 	async #resolve(path: string, signal: AbortSignal | undefined): Promise<string> {
 		const info = await this.connection.info(signal);
 		const windows = nodePlatform(info).platform === "win32";
-		const paths = windows ? win32 : posix;
+		const paths = windows ? pathApi.win32 : pathApi.posix;
 		let normalized = path;
 		if (normalized === "~") {
 			normalized = info.home;
@@ -396,7 +396,7 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 			if (drive !== undefined && drive.toLowerCase() !== this.cwd.slice(0, 2).toLowerCase()) {
 				let base = info.driveCwds[drive.toUpperCase()] ?? info.cwd;
 				if (base.slice(0, 2).toLowerCase() !== drive.toLowerCase() && base[2] === "\\") base = `${drive}\\`;
-				return win32.resolve(base, normalized);
+				return pathApi.win32.resolve(base, normalized);
 			}
 		}
 		return paths.resolve(this.cwd, normalized);
@@ -726,7 +726,7 @@ export class RemoteExecutionEnv implements ExecutionEnv {
 			// fails the listing. libuv sorts names by their bytes on POSIX; on Windows it keeps the file system's order, which
 			// the daemon reports.
 			const paths = await remotePath(this.connection);
-			if (paths === posix) {
+			if (paths === pathApi.posix) {
 				const key = (entry: RemoteDirEntry) => Buffer.from(entry.raw ?? Buffer.from(entry.name, "utf8"));
 				entries.sort((a, b) => Buffer.compare(key(a), key(b)));
 			}
