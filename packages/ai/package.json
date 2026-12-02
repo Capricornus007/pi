@@ -79,7 +79,7 @@
 		"prepublishOnly": "npm run clean && npm run build"
 	},
 	"dependencies": {
-		"@anthropic-ai/sdk": "0.129.0",
+		"@anthropic-ai/sdk": "1.16.0",
 		"@aws-sdk/client-bedrock-runtime": "3.1127.0",
 		"@aws-sdk/credential-provider-node": "3.972.82",
 		"@earendil-works/pi-schema": "1.7.0",
