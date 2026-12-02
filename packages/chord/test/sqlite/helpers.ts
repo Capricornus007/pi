@@ -98,27 +98,31 @@ export async function runChanges(database: SqliteExecutor): Promise<Record<strin
 export const RUN_CHANGES = { insert: 1, update: 1, none: 0, bulk: 10, upsert: 1, delete: 1, bulkDelete: 10 };
 
 /**
- * Whether node:sqlite can count compiles: `DatabaseSync.setAuthorizer` (Node 26 has it, Node 24.4 has not). Tests of
- * compiles are skipped without it, saying so in their names.
+ * Whether this node can count statement prepares. `DatabaseSync.prototype.prepare` is the count point: it is a real
+ * method on every node with `node:sqlite`, and a cached statement executes without calling it again. Tests of compiles
+ * are skipped without it, saying so in their names.
  */
-export const COUNTS_COMPILES = "setAuthorizer" in DatabaseSync.prototype;
-
-/** SQLite's authorizer action code of a `SELECT` and its answer allowing it (https://sqlite.org/c3ref/c_alter_table.html). */
-const SQLITE_SELECT = 21;
-const SQLITE_OK = 0;
+export const COUNTS_COMPILES = "prepare" in DatabaseSync.prototype;
 
 /**
- * A Node SQLite facade on `:memory:` counting the `SELECT`s SQLite compiles: its authorizer is asked only while a
- * statement compiles, so a cached statement that counts again was prepared again (a bound `LIMIT ?` does that at every
- * run, D83). Needs `COUNTS_COMPILES`.
+ * A Node SQLite facade on `:memory:` counting actual statement compiles.
+ *
+ * Earlier versions counted `SQLITE_SELECT` authorizer events instead. That was wrong on node 26 and 22: the authorizer
+ * is consulted on every statement *step*, so re-executing a cached statement also counted as a compile. Only node 28
+ * asks it at compile time. Wrapping `prepare` counts the real thing on every node: `NodeSqliteDatabase` caches its
+ * prepared statements, so a hit never reaches this counter (a bound `LIMIT ?` that re-prepares does, D83).
  */
 export function compileCounting(): { readonly db: NodeSqliteDatabase; compiles(): number } {
 	const database = new DatabaseSync(":memory:");
 	let compiles = 0;
-	// `@types/node` 22 doesn't declare `setAuthorizer` (feature-detected by `COUNTS_COMPILES`).
-	(database as unknown as { setAuthorizer(authorize: (action: number) => number): void }).setAuthorizer((action) => {
-		if (action === SQLITE_SELECT) compiles++;
-		return SQLITE_OK;
+	const original = DatabaseSync.prototype.prepare;
+	// Count only this instance's prepares; every other database uses the untouched prototype method.
+	Object.defineProperty(database, "prepare", {
+		configurable: true,
+		value: (...args: Parameters<typeof original>) => {
+			compiles++;
+			return original.apply(database, args);
+		},
 	});
 	return { db: new NodeSqliteDatabase(database), compiles: () => compiles };
 }
