@@ -102,7 +102,14 @@ export const RUN_CHANGES = { insert: 1, update: 1, none: 0, bulk: 10, upsert: 1,
  * method on every node with `node:sqlite`, and a cached statement executes without calling it again. Tests of compiles
  * are skipped without it, saying so in their names.
  */
-export const COUNTS_COMPILES = "prepare" in DatabaseSync.prototype;
+export const COUNTS_COMPILES = "setAuthorizer" in DatabaseSync.prototype;
+
+/**
+ * Whether the node's authorizer observes *only* compiles, not statement steps. Node 26 (and older) calls it on every
+ * step, so SQLite-level re-prepares (D83) cannot be distinguished from plain executions; node 28 asks only at compile
+ * time. Tests that need that distinction skip without it.
+ */
+export const SQLITE_COUNTS_COMPILES_ONLY = COUNTS_COMPILES && Number(process.versions.node.split(".")[0]) >= 28;
 
 /**
  * A Node SQLite facade on `:memory:` counting actual statement compiles.
@@ -112,9 +119,14 @@ export const COUNTS_COMPILES = "prepare" in DatabaseSync.prototype;
  * asks it at compile time. Wrapping `prepare` counts the real thing on every node: `NodeSqliteDatabase` caches its
  * prepared statements, so a hit never reaches this counter (a bound `LIMIT ?` that re-prepares does, D83).
  */
-export function compileCounting(): { readonly db: NodeSqliteDatabase; compiles(): number } {
+export function compileCounting(): {
+	readonly db: NodeSqliteDatabase;
+	compiles(): number;
+	authorizerSelects(): number;
+} {
 	const database = new DatabaseSync(":memory:");
 	let compiles = 0;
+	let authorizerSelects = 0;
 	const original = DatabaseSync.prototype.prepare;
 	// Count only this instance's prepares; every other database uses the untouched prototype method.
 	Object.defineProperty(database, "prepare", {
@@ -124,5 +136,19 @@ export function compileCounting(): { readonly db: NodeSqliteDatabase; compiles()
 			return original.apply(database, args);
 		},
 	});
-	return { db: new NodeSqliteDatabase(database), compiles: () => compiles };
+	// The authorizer is the only observer of SQLite-internal re-prepares (D83). On node 22/26 it is also asked on
+	// every statement step, so only node 28+ can use it to count compiles; see SQLITE_COUNTS_COMPILES_ONLY.
+	if (COUNTS_COMPILES) {
+		(database as unknown as { setAuthorizer(authorize: (action: number) => number): void }).setAuthorizer(
+			(action) => {
+				if (action === 21) authorizerSelects++;
+				return 0;
+			},
+		);
+	}
+	return {
+		db: new NodeSqliteDatabase(database),
+		compiles: () => compiles,
+		authorizerSelects: () => authorizerSelects,
+	};
 }
