@@ -705,10 +705,10 @@ describe("totalTokens field", () => {
 
 	describe.skipIf(!process.env.AI_GATEWAY_API_KEY)("Vercel AI Gateway", () => {
 		it(
-			"google/gemini-2.5-flash - should return totalTokens equal to sum of components",
+			"anthropic/claude-haiku-4.5 - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
 			async () => {
-				const llm = getModel("vercel-ai-gateway", "google/gemini-2.5-flash");
+				const llm = getModel("vercel-ai-gateway", "anthropic/claude-haiku-4.5");
 
 				console.log(`\nVercel AI Gateway / ${llm.id}:`);
 				const { first, second } = await testTotalTokensWithCache(llm, { apiKey: process.env.AI_GATEWAY_API_KEY });
@@ -779,10 +779,10 @@ describe("totalTokens field", () => {
 		);
 
 		it(
-			"google/gemini-2.5-flash - should return totalTokens equal to sum of components",
+			"anthropic/claude-haiku-4.5 - should return totalTokens equal to sum of components",
 			{ retry: 3, timeout: 60000 },
 			async () => {
-				const llm = getModel("openrouter", "google/gemini-2.5-flash");
+				const llm = getModel("openrouter", "anthropic/claude-haiku-4.5");
 
 				console.log(`\nOpenRouter / ${llm.id}:`);
 				const { first, second } = await testTotalTokensWithCache(llm, { apiKey: process.env.OPENROUTER_API_KEY });
