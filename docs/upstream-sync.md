@@ -126,9 +126,15 @@ git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
 | `packages/chord/test/state-fuzz.test.ts` | 斷言收斂失敗 | 是（同一份 `./test.sh` 下 2 failed \| 42 passed，與改動與否無關） |
 | `packages/chord/test/link/channel.test.ts` | stall 逾時/斷言 | 是 |
 | `packages/chord/test/output-skip.test.ts` | 5 s 逾時 | 併發下有 CPU 爭搶時才出現；單獨重跑 4/4 過 |
+| `packages/chord/test/host/retained.test.ts` | `object:Array +8` 記憶體成長斷言 | 全量併載下才出現；單獨重跑 5/5 過（ERNDL-1358 批次實測） |
+| `packages/chord/test/remote/bindings.test.ts` | 5 s 逾時 | 全量併載下才出現；單獨重跑 3/3 過（ERNDL-1358 批次實測） |
 | `packages/chord/test/host/follow.test.ts` | GC 斷言 | 是 |
 | `packages/chord/test/examples/61-tutorial/tutorial.test.ts` | 需要 built `dist/` | 是（跑 `npm run build:offline` 後可解） |
 | `packages/chord/test/node/workers/main.test.ts` | SIGTERM 5 s 逾時 | 是 |
+
+**判定要領**：全量 `./test.sh` 與單獨跑的結論可能相反。凡是只在全量下失敗、單獨重跑即過的，先歸入
+「併載時序」類，但**必須實測單獨跑過**再下結論，不能只憑基線也紅結案；retained 與 bindings 就是這樣
+排除的。
 
 前兩項（state-fuzz、link/channel）值得留意：它們**在單獨跑時也穩定失敗**，只是基線與改動後一樣，
 所以不是同步引入；但「基線也紅」不等於「沒問題」，可能是磁碟慢／併發下才暴露的競態。追查時以
