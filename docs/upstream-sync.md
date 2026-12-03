@@ -129,9 +129,11 @@ git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
   另一 session 的 `chore(deps)` commit 夾帶了 22 個 chord 檔）。正確做法是
   **批次內容先落在隔離副本，驗證過、要回寫時才動原倉，並且回寫與 commit 之間不留空窗**。
 - **`npm run check` 與 `./test.sh` 不要同時跑**。兩者都是重 CPU；併發下 `./test.sh` 的
-  5 秒逾時類測試（`cache-step` 的 10,000 列、`cache-ordered` 的 metered、`retained`、
-  `host/follow`、`remote/*`、`sandbox`）會整批假紅。要跑就分開跑，逾時類的結論以
-  **單獨重跑** 為準。
+  5 秒逾時類測試會整批假紅。實測對照：同一批 chord 程式碼，check 與 test 併發跑出
+  **22 failed**（逾時類全紅），分開跑只剩 **2 failed**（皆為表內既有）。若看到失敗數
+  突然膨脹，先確認是不是兩個併發著跑，再逐個單獨重跑——逾時類結論以單獨重跑為準。
+  另有判據：**一批裡同時有 docs 與 < 20 行程式碼，照程式批辦**（全標準），因為 docs
+  與程式碼的邊界有時很細（改了 example 的範例碼號也會被 `test/examples` 跑到）。
 
 另注：隔離副本若因磁碟滿而 `cp -a` 中斷，`node_modules` 會不完整，`check:pinned-deps`
 也會誤報「resolves to 舊版」。遇到時先 `df -h /tmp`，清乾淨再重做副本；判定以**原倉**
