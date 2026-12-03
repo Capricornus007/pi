@@ -99,7 +99,8 @@ git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
 
 兩者的共同點：**不影響 `packages/ai` / `packages/tui` / `packages/coding-agent` 這三個引擎面**，
 也不會因為不跟而上游 API 斷裂（我方沒有任何 chord / p4 的 import 或依賴）。
-因此先吃引擎面的 22 筆，這兩塊留到有實際需求時再逐 spec 評估。
+因此先吃引擎面（`packages/ai` / `tui` / `coding-agent` / `mcp` / `env` 現已 0 筆），
+這兩塊留到有實際需求時再逐 spec 評估。
 
 **已知連鎖受阻**：`packages/durable` 的 `21b2e786ce`（indexed strings 改存純文字 + schema v3 遷移）
 與 `1dfb0e6804`（`defineDocument` / `self.document`）**搬不動**，它們依賴我方 chord 尚無的東西 ——
