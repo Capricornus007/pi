@@ -124,6 +124,7 @@ git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
 | 測試 | 形態 | 基線重現 |
 | --- | --- | --- |
 | `packages/chord/test/state-fuzz.test.ts` | 斷言收斂失敗 | 是（同一份 `./test.sh` 下 2 failed \| 42 passed，與改動與否無關） |
+| `packages/chord/test/codemode.test.ts` | 2 筆 | 是（隔離副本才出現） |
 | `packages/chord/test/link/channel.test.ts` | stall 逾時/斷言 | 是 |
 | `packages/chord/test/output-skip.test.ts` | 5 s 逾時 | 併發下有 CPU 爭搶時才出現；單獨重跑 4/4 過 |
 | `packages/chord/test/host/retained.test.ts` | `object:Array +8` 記憶體成長斷言 | 全量併載下才出現；單獨重跑 5/5 過（ERNDL-1358 批次實測） |
