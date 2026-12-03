@@ -85,29 +85,30 @@ git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
 4. **破壞性變更 / 大重構**：最後，且要單獨一批 + 標 BREAKING。
 5. 上線前確認該批對 `packages/coding-agent`、`packages/tui`、`packages/ai` 的影響都驗到。
 
-## 為何 chord 與 apps/p4 暫不跟
+## chord 與 apps/p4 的跟進決策（已翻案）
 
-落後數集中在兩塊，但它們不是「漏跟」，是**範圍決策**：
+**決策沿革**：引擎面（`packages/ai` / `tui` / `coding-agent` / `mcp` / `env`）一度以「不影響引擎面」
+為由暫不跟 chord 與 p4；該決策**已翻案，現在兩塊都要跟**——chord 是 Chord v2 的地基，
+且 `packages/durable` 的 2 筆剩下的工作被 chord 擋住，不跟 chord 就吃不到。
 
-- **`apps/p4`（約 412 筆）**：上游 4.0 的網頁 app（base、plugins：control/harness/things/providers/environments），
-  在本倉庫沒有對應消費者。它是上游自己的產品線，不是 pi 引擎的依賴；搬進來只會得到大量
-  無法執行的檔案與其測試。
-- **`packages/chord`（約 119 筆）**：上游自研的分散式/本地儲存層（ERNDL-13xx/14xx 系列）。
-  本倉庫的持久化走自己的 `packages/durable` / 會話庫 / MCP，**沒有 import chord**（`check:ts-imports`
-  與 `check:runtime-deps` 都不認它）。上游對 chord 的每筆改良都假定 Chord 的資料模型與 v2 slice 議程，
-  移植到另一套儲存實作等於重寫，且沒有使用者可見收益。
+順序：**先 `packages/chord`（約 119 筆），吃完再 `apps/p4`（約 412 筆）**，分批小步走。
 
-兩者的共同點：**不影響 `packages/ai` / `packages/tui` / `packages/coding-agent` 這三個引擎面**，
-也不會因為不跟而上游 API 斷裂（我方沒有任何 chord / p4 的 import 或依賴）。
-因此先吃引擎面（`packages/ai` / `tui` / `coding-agent` / `mcp` / `env` 現已 0 筆），
-這兩塊留到有實際需求時再逐 spec 評估。
+- **`packages/chord`**：Chord v2 的分散式/本地儲存層（ERNDL-13xx/14xx 系列）。
+  上游每筆改良都假定 Chord v2 slice 議程（`packages/chord/docs/slices.md`）與
+  `design.md` 的資料模型，逐 spec 搬；程式風格必須符合 `AGENTS.md` 的
+  「Chord v2 Code Style」，不合的上游程式碼**改寫成合我方風格**，不原樣貼。
+  暫時不動的 slice 記進 `slices.md` 的 Carry-over 區段。
+- **`apps/p4`**：上游 4.0 的網頁 app（base、plugins：control/harness/things/providers/environments）。
+  跟進前先讀 `apps/p4/docs/README.md` 與其列出的指南；它有自己的測試面
+  （`cd apps/p4 && npm test`），不在根的 `./test.sh` 內。
 
-**已知連鎖受阻**：`packages/durable` 的 `21b2e786ce`（indexed strings 改存純文字 + schema v3 遷移）
-與 `1dfb0e6804`（`defineDocument` / `self.document`）**搬不動**，它們依賴我方 chord 尚無的東西 ——
-`store/caches.ts`、`WriteOrder` 的 `"check"` 值、以及 `defineDocument` 匯出。在隔離副本實測：
-`packages/chord/src/store/store.ts` 報 TS2307/TS2322/TS2554，`store-storage.test.ts` 報 TS2724
-（`@earendil-works/chord` 無 `defineDocument`）。要先跟 chord 的儲存層 slice 才能動 durable 這兩筆，
-屬同一範圍決策，一併記住，不要以為漏了。
+先吃引擎面（`packages/ai` / `tui` / `coding-agent` / `mcp` / `env` 現已 0 筆）
+是順序問題，不是範圍排除。
+
+**原連鎖受阻（已解）**：`packages/durable` 的 `21b2e786ce`（indexed strings 改存純文字 + schema v3 遷移）
+與 `1dfb0e6804`（`defineDocument` / `self.document`）曾因為我方 chord 尚無 `store/caches.ts`、
+`WriteOrder` 的 `"check"` 值、以及 `defineDocument` 匯出而搬不動（隔離副本實測 TS2307/TS2322/TS2554/TS2724）。
+隨著 chord 開始跟進，這些前提會被補上；跟到時重試這兩筆。
 
 ## 不適合整檔照搬的辨識訊號
 
