@@ -29,6 +29,7 @@
 - Fixed a parsed skill name or description keeping the whole SKILL.md in memory for as long as the skill lives, because V8 keeps a long substring as a slice of its parent string ([#12649](https://github.com/earendil-works/pi/pull/12649))
 - Fixed shifted characters (uppercase letters, `"`, `:`) not being typed in dialogs and search boxes such as `/login`, `/resume`, `/model` and `/settings` in terminals using xterm `modifyOtherKeys` (xterm, tmux, VS Code, GNOME Terminal, Apple Terminal), and `/tree` search ignoring keys in those terminals and with the Kitty keyboard protocol ([#12727](https://github.com/earendil-works/pi/issues/12727), [#12728](https://github.com/earendil-works/pi/pull/12728) by [@acmerfight](https://github.com/acmerfight))
 - Fixed Shift+Backspace and Shift+Delete doing nothing in dialogs, search boxes and `/tree` search with the Kitty keyboard protocol or xterm `modifyOtherKeys`; they now delete as in the editor, through the `tui.editor.deleteCharBackward` and `tui.editor.deleteCharForward` defaults ([#12727](https://github.com/earendil-works/pi/issues/12727))
+- Fixed `pi auth print-api-key` and `pi auth print-bearer-token` reporting `Model "..." not found` for `--model` without `--provider` when the key came from an environment variable or an `apiKey` in `models.json`: providers whose auth is configured now count as candidates, alongside those with a credential in `auth.json` ([#12667](https://github.com/earendil-works/pi/issues/12667))
 
 ## [1.7.0] - 2026-11-27
 
