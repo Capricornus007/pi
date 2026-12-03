@@ -59,6 +59,19 @@ jobs:
           test -x "$linker"
           variable="CARGO_TARGET_$(echo '${{ matrix.target }}' | tr 'a-z-' 'A-Z_')_LINKER"
           echo "$variable=$linker" >> "$GITHUB_ENV"
+          # ring (rustls' cryptography, for pi-env agent) compiles C and assembly for the target with the same clang.
+          target="$(echo '${{ matrix.target }}' | tr '-' '_')"
+          echo "CC_$target=$linker" >> "$GITHUB_ENV"
+          echo "AR_$target=$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar" >> "$GITHUB_ENV"
+
+      - name: Install the musl C compiler
+        if: contains(matrix.target, 'musl')
+        # ring (rustls' cryptography, for pi-env agent) compiles C and assembly for the target; each musl target is built
+        # on a runner of its own architecture, so the native musl-gcc is the target's compiler.
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q musl-tools
+          echo "CC_$(echo '${{ matrix.target }}' | tr '-' '_')=musl-gcc" >> "$GITHUB_ENV"
 
       - name: Build
         # Static C runtime on Windows, so the daemon needs no Visual C++ redistributable on the remote machine.
@@ -82,7 +95,7 @@ jobs:
           "$GITHUB_WORKSPACE/pi-env-${{ matrix.name }}/pi-env$suffix" --version
 
       - name: Upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: pi-env-${{ matrix.name }}
           path: pi-env-${{ matrix.name }}
