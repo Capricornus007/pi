@@ -101,6 +101,13 @@ git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
 也不會因為不跟而上游 API 斷裂（我方沒有任何 chord / p4 的 import 或依賴）。
 因此先吃引擎面的 22 筆，這兩塊留到有實際需求時再逐 spec 評估。
 
+**已知連鎖受阻**：`packages/durable` 的 `21b2e786ce`（indexed strings 改存純文字 + schema v3 遷移）
+與 `1dfb0e6804`（`defineDocument` / `self.document`）**搬不動**，它們依賴我方 chord 尚無的東西 ——
+`store/caches.ts`、`WriteOrder` 的 `"check"` 值、以及 `defineDocument` 匯出。在隔離副本實測：
+`packages/chord/src/store/store.ts` 報 TS2307/TS2322/TS2554，`store-storage.test.ts` 報 TS2724
+（`@earendil-works/chord` 無 `defineDocument`）。要先跟 chord 的儲存層 slice 才能動 durable 這兩筆，
+屬同一範圍決策，一併記住，不要以為漏了。
+
 ## 不適合整檔照搬的辨識訊號
 
 - 檔案裡有 fork 自研的 `t` / i18n 呼叫（上游無 i18n）→ 逐 hunk 搬功能，保留翻譯。
