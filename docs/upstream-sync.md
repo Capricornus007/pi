@@ -116,6 +116,24 @@ git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
 - 上游刪掉了我方正在消費的函式/參數 → 先找 fork 的消費點，跟著改；沒有就留著不動。
 - 上游該檔同時被「新功能」和「純搬運」兩種意圖改過 → 拆成多批，先搬純搬運部分。
 
+## 已知既有問題（非同步造成，別當成環境噪音）
+
+`packages/chord` 的全量 `./test.sh` 有幾個失敗在**未改動的基線上同樣失敗**，逐一相同。記下來免得
+以後被順手歸類成「偶發」而永遠擱著：
+
+| 測試 | 形態 | 基線重現 |
+| --- | --- | --- |
+| `packages/chord/test/state-fuzz.test.ts` | 斷言收斂失敗 | 是（同一份 `./test.sh` 下 2 failed \| 42 passed，與改動與否無關） |
+| `packages/chord/test/link/channel.test.ts` | stall 逾時/斷言 | 是 |
+| `packages/chord/test/output-skip.test.ts` | 5 s 逾時 | 併發下有 CPU 爭搶時才出現；單獨重跑 4/4 過 |
+| `packages/chord/test/host/follow.test.ts` | GC 斷言 | 是 |
+| `packages/chord/test/examples/61-tutorial/tutorial.test.ts` | 需要 built `dist/` | 是（跑 `npm run build:offline` 後可解） |
+| `packages/chord/test/node/workers/main.test.ts` | SIGTERM 5 s 逾時 | 是 |
+
+前兩項（state-fuzz、link/channel）值得留意：它們**在單獨跑時也穩定失敗**，只是基線與改動後一樣，
+所以不是同步引入；但「基線也紅」不等於「沒問題」，可能是磁碟慢／併發下才暴露的競態。追查時以
+`git stash` 出乾淨樹再跑一次確認，不要只憑「上游也紅」結案。
+
 ## 上游提交順序的地雷
 
 `git log HEAD..upstream/main` 是**新到舊**輸出，容易把父子關係讀反。取單一檔的最終內容前，先用
