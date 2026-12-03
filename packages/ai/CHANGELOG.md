@@ -17,6 +17,9 @@
 - Fixed `google-generative-ai` and `google-vertex` `MALFORMED_RESPONSE` stops (`Provider stopped with: MALFORMED_RESPONSE`) not being retried automatically ([#12622](https://github.com/earendil-works/pi/issues/12622))
 - Fixed OpenCode Go's 48 MiB request body limit (HTTP 400 `decoded body exceeds 50331648 bytes`) being retried as a transient error instead of detected as context overflow, so sessions now compact and recover ([#12625](https://github.com/earendil-works/pi/issues/12625))
 - Fixed Amazon Bedrock `Too many tokens` throttling errors not being retried automatically ([#12574](https://github.com/earendil-works/pi/pull/12574) by [@acmerfight](https://github.com/acmerfight))
+- Fixed a repeated browser sign-in in the same process failing with `State mismatch.` while the new login waited until it timed out: closing the OAuth callback server now also closes connections the browser kept open ([#12724](https://github.com/earendil-works/pi/issues/12724))
+- Fixed `deepseek-flash` prompt updates being folded into one leading prompt: it accepts plain system text in place mid-conversation, so it now keeps its cached prefix, while `deepseek-v4-pro` still gets one merged leading prompt ([#12658](https://github.com/earendil-works/pi/issues/12658))
+- Fixed Groq rejecting tool calls with HTTP 400 `missing properties` when a model left out an optional argument: Groq models no longer get strict tool schemas, because Groq does not constrain tool-call arguments ([#12653](https://github.com/earendil-works/pi/pull/12653))
 
 ## [1.7.0] - 2026-11-27
 
