@@ -120,6 +120,23 @@ git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
 - 上游刪掉了我方正在消費的函式/參數 → 先找 fork 的消費點，跟著改；沒有就留著不動。
 - 上游該檔同時被「新功能」和「純搬運」兩種意圖改過 → 拆成多批，先搬純搬運部分。
 
+## 共享工作樹的兩條實作紀律
+
+這個 repo 有多個 session 並行，除了「只 add 自己的檔」，還有兩條用換來的教訓：
+
+- **不要讓自己的變更以「未提交」狀態擱在工作樹**。你把檔寫進原倉、還在跑驗證時，
+  別的 session 的 `git add`/`git commit` 會把它一起帶走（ERNDL-1390 就真的發生過：
+  另一 session 的 `chore(deps)` commit 夾帶了 22 個 chord 檔）。正確做法是
+  **批次內容先落在隔離副本，驗證過、要回寫時才動原倉，並且回寫與 commit 之間不留空窗**。
+- **`npm run check` 與 `./test.sh` 不要同時跑**。兩者都是重 CPU；併發下 `./test.sh` 的
+  5 秒逾時類測試（`cache-step` 的 10,000 列、`cache-ordered` 的 metered、`retained`、
+  `host/follow`、`remote/*`、`sandbox`）會整批假紅。要跑就分開跑，逾時類的結論以
+  **單獨重跑** 為準。
+
+另注：隔離副本若因磁碟滿而 `cp -a` 中斷，`node_modules` 會不完整，`check:pinned-deps`
+也會誤報「resolves to 舊版」。遇到時先 `df -h /tmp`，清乾淨再重做副本；判定以**原倉**
+的 `npm run check` 為準，因為原倉的 `node_modules` 是完整的。
+
 ## 降級方案（已預先授權）
 
 某些上游 ticket 需要**尚未移植的上游狀態**才能成立。硬搬會產生兩種壞結果：為了讓 tsc 過而改壞語意，
