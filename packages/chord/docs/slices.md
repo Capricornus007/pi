@@ -205,6 +205,11 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   (`tx.check`, `store/cache-check.ts`); the index forms (`contracts/cache-forms.ts`); `cached(cachedFacts(...))`
   members (`contracts/cached.ts`, `host/cached-member.ts`, `host/cached-table.ts`); example 90;
   `test/bench/cache.ts`.
+- **Cached records and one-row entries** (built 2026-12-01, no slice of its own; ERNDL-1380): `self.cache(table, {
+  columns?, map, schema?, intern?, indexes?, ordered? })` keeps the owner's record of each row (`store/cache.ts`: the
+  routed-field check against the stored values, `FitsExactly` for a `cached` member's schema, records compared with
+  `sameJson`), `intern` with or without `map`; an index entry of one row as a `OneRow` (`store/cache-index.ts`); `put`
+  reads a row's own fields (`store/rows.ts`); example 91; `test/bench/cache.ts`'s entries, whole and records sections.
 - **A message of any namespace, formatters per options, preferences by the host's key** (built 2026-11-30, no slice of
   its own; ERNDL-1320, D280, D281, D282, D286): `renderMessage` over the bound `t.render` and the declaration
   `defineMessages` puts on its first entry (`MessagesSource`, `surfaces/messages.ts`), kept per namespace in the index
@@ -335,6 +340,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 5, 11 | ordered members (`ordered(Row, { key, order, direction })`, local only, a fingerprint node of their own), `self.ordered` (attached while a list reads it, shared by the screens of one provider object, failures reported once and attached again after follow-over's backoff), lists over a reference's ordered member (a window through one end, ascending top-level splices clipped to it and their rows of a key sending their own diff, anything else whole, `more` at its call, `moreAfter` exact, the kept end across both objects' restarts), `sortedSplices`; a facade re-exposing one and a list over the own source refused | ERNDL-1317 |
 | 10 | `bool` index columns (tables, column sets, `evolveTable`'s `index`) | ERNDL-1317 |
 | 10 | cached tables: `self.cache(table, { columns?, indexes?, ordered? })`, `byEq`/`byPrefix` (with `where`, a prefix within `eq` columns) over the row's own cached columns, ordered `byEq` indexes, each mirroring a table index (its SQL read, plan-tested), the load in one queue turn fenced by its attempt's end with ordered entries sorted once, the commit step's key naming, bulk key selection, read-back by key (released on a failure midway), the group's overlay, adoption commit by commit with rows replaced in place when their routing is unchanged, the change feed after every cache of the commit adopted, interning per owner and release, the counters | ERNDL-1354 |
+| 10, 5 | cached records: `map` from the rows read back (`columns`) to the owner's records, typed by its result, the key, index and `intern` columns kept with the stored values (checked per record), equal records no change; `schema` exact at every depth for a `cached` member; `intern` columns; one-row index entries as a `OneRow`; `opt` columns and `put` by own presence | ERNDL-1380 |
 | 5, 6 | step checks (`tx.check((read) => …)`, synchronous by type and at runtime, before the commit's writes, through the group's overlay; a throw refuses the commit, the object stays live); `cached(cachedFacts({ name: { row, key, indexes?, ordered? } }))` members (local only, a fingerprint node of their own with the forms, the owner's own caches checked against the facts' rows, key and declared forms, a reference's read handle with no reads of its own resolved at a check's `read`, typed by the facts, moved by the owner's restart, `unavailable` without a live instance) | ERNDL-1354 |
 | 10, 11 | cached tables' units loaded from disk on read (residency), loadable cross-unit indexes, cold ordered ranges | ERNDL-1355 |
 | 11 | queries served from memory (`self.cachedQueries`), tracked reads of caches and memos, a `cached` member read inside them | ERNDL-1356 |
@@ -490,6 +496,9 @@ deleted (the slice's spec and code are the record). Moved here from `carry-over.
   memory](https://linear.app/earendil/issue/ERNDL-1356)):
   `self.cachedQueries` over cached tables, following the change feed (`TableCache.subscribe`) in the commit's
   publication; reads of a `cached` member inside its functions and memos (today only a step check's `read` reads one).
+- **The targets** ([ERNDL-1382 Chord: cached rows and updates miss their targets (518 B vs 300 B a row, 17.5 µs vs 5 µs
+  an update row)](https://linear.app/earendil/issue/ERNDL-1382)): the links row's heap broken down part by part,
+  `updateWhere`'s time profiled, the waste fixed and the rest re-stated.
 
 ### Later: follows (when a case needs it)
 
@@ -632,26 +641,6 @@ Left by the first part itself:
 - Upload, acknowledgement and `store.outbox.trim`, epochs, pull-back, the split (S5, S7); a store opened with an
   outbox (decision "The outbox is optional, internal and versioned") starts its sync from an archive.
 - Snapshot reads for large exports on a second SQLite connection (S4), if exports get large.
-
-### 上游 ERNDL-1381/1389/1395/1390/1399/1411/1406：本倉庫尚未移植（缺鏈上前置）
-
-逐 spec 同步時實測無法獨立移植（隔離副本套上後 `tsc --noEmit` 不是 0 錯誤，且錯誤指回本批以外的模組）。
-記在這裡免得下一個人重工：
-
-- **鏈的入口已落地**：ERNDL-1374（`defineState` → `defineDocument`、`self.state` → `self.document`）
-  已同步，因此「缺 `DocumentDefinition`」這一前提已補上；下一批從 **ERNDL-1381** 試起。
-  `packages/durable` 先前被擋的兩筆（`21b2e786ce` / `1dfb0e6804`）也隨之解除，可回來重試。
-- **ERNDL-1381**（ordered source over owner's values）：還要 `store/cache.ts` 的
-  `ExactlyTheSchema` / `MappedSpec` / `MappedTableOf`，與 `OrderedValueAttach` 的宣告面。實測 515 個錯。
-- **ERNDL-1389**（`self.subscribeCommit`）：要 1381 的 `OrderedValueAttach`。實測 514 個錯。
-- **ERNDL-1395**（`CachedRead.rows()`）：要 1389 的 `subscribeCommit`。實測 81 個錯。
-- **ERNDL-1390**（a cache keeps only the rows its `where` holds）：要 `store/cache-commit.ts` 與
-  `TableSql.getManyColumns`。實測 81 個錯。
-- **ERNDL-1399 / 1411 / 1406**：與上面同族且互相咬；1399 另需 ERNDL-1389 的型別約束
-  （`test/host/adapted.test.ts` 的 `@ts-expect-error` 在那之前是 unused）。
-
-原則見 `docs/upstream-sync.md` 的「降級方案」：不為求 tsc 過而改壞語意，也不把多個 ticket 打成一串硬湊；
-缺的前置寫明，等前置落地後回頭重試。
 
 ### Outside the slices
 
