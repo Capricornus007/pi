@@ -454,6 +454,15 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   `more` read from the source's rows at its call, `moreAfter` exact. Screens of one provider object share its source.
   `sortedSplices(before, after, ordered)` gives a provider that recomputes whole its ops. A facade re-exposing an
   ordered member, and a list over the object's own source, are refused (D232 6).
+- Cached tables (ERNDL-1354; `cached-table.ts`, `cached-member.ts`, the store's `cache*.ts`): `self.cache(table, spec)`
+  in the table owner's factory (`AttemptCaches`) checks its spec, loads every row after the tables are prepared, in
+  the host data gate and before the object goes live (a failed load is `broken`), and ends with the attempt (its reads
+  throw, a load under way stops, the store keeps it current no more; a successor loads afresh); an attempt's caches
+  share one interner. A `cached` member is implemented by the attempt's own caches by name (`checkCached`: names, own
+  caches, rows, key and every declared form; a reference's read handle re-exposed is refused); a reference's member
+  (`ReferenceCached`) has a read handle per cache with no reads of its own, resolved at a step check's `read` through
+  the binding to the serving instance's caches (`resolveCached`), `unavailable` without one. Staging checks the spec
+  and the member as the activation does.
 - Admission (slice 14; `admission.ts`, `route-admission.ts`): a remote contract may declare `admission: schema`;
   its type is served with `host.serve(Type, (params, principal, admitted, self) => …, { admit })`. `admit(params,
   principal, self)` runs first in every attempt, declares what it reads (`self.get` with `at(key)`,
@@ -532,7 +541,8 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
 - A reference has the contract's members, `state`, `retry()` and `release()`. A remote reference has its plain members,
   the ones its ticks give while its binding granted them (optional in the types) and
   `granted` (the ticks and the members they give at its version by the last binding it saw live: an older consumer's
-  ticks read back through the history, `Target.grantedFor`; kept while it loads, waits or fails, emptied by a denial;
+  ticks read back through the history, each only when every member it gives there is granted, and a member removed
+  since through a tick that gave it, `Target.grantedFor`; kept while it loads, waits or fails, emptied by a denial;
   every given member is there until it was first live or denied). A member it lacks fails: `forbidden` when not granted, else `invalid/member`.
 - `ref.state` (a `NativeWatchable<RefState>`, made on first access): `{ kind: "loading" } | { kind: "live" } | { kind:
   "failed"; cause; retryAt }` (`retryAt`: when the object's backoff window ends, `undefined` for a `broken` or
@@ -564,7 +574,8 @@ server.accept(webSocketLink(ws), { principal, limits: { part: 16 * MiB, decoded:
   (`reference-keys.ts`): they follow the instance they are pinned on as long as the object does (members' rule), are
   pinned again on each new live instance, their last value kept until that pin loads; a dependent's factory pin loads
   before the dependent goes live. Older consumers read through the instance's shared mapping for their version
-  (`adapted.ts`).
+  (`adapted.ts`); their calls of a method the provider replaces run its `{ call }` in the attempt with that attempt's
+  exposed members as `current` (`Attempt.call`), kept only when the provider has a replacement.
 - `ref.retry()`: a failed object (broken too) gets an attempt now, its backoff window skipped; every reference to it
   goes `loading`. One parked `failed { waiting }` passes it on (above). Ignored while an attempt runs otherwise, once
   live and once released; over a link it is a `retry` message carrying its hop budget (`hops`).
@@ -746,7 +757,7 @@ re-exposing nodes tapped on the instance it points at), `ParkedCalls` (a referen
 each), `ReferenceState` (`ref.state`, a native source: its native watches, told of each change; derives over it
 marked), `CallContext` (a handler's or a root scope's `ctx`), `withLinkedAbortSignal` (a call's or a get's context aborted by the caller and by a long-lived signal, its
 reference's or its attempt's, linked only until it settles: `AbortSignal.any` keeps cleanup entries per call while its
-sources live before Node 24.16.0), `grantedImplementation` (what a remote factory's return exposes for a grant), `checkImplementation` (the member
+sources live before Node 24.16.0), `grantedImplementation` (what a remote factory's return exposes for a grant: an object on a shared, frozen, empty prototype, which a replacement gets as `current` when its provider has one), `checkImplementation` (the member
 check, a re-exposed `queries` member against its source's schemas included), `QueryFacade` (what a facade's attempt
 follows of its sources' named queries), `setUp` (runs one facet's setup),
 `resolveWatchable` (the member check, Q14), `contributionOf` (a contribution as Chord follows it, the cycle check), and `nextDelay` (the 1 s to 60 s doubling every backoff shares). Cycle checks follow the waits of activating objects with a visited set,
