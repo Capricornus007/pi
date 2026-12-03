@@ -13,9 +13,14 @@
   `git show <tag>:<path>` 比對時才加，且推送只能 `git push origin <自己的 tag>`）。
 - `packages/ai/src/models.generated.ts` 永不手改。要改就從 `packages/ai/catalog/` 重新產
   （`npm --prefix packages/ai run generate-models`），結果可以隨批次一起提交。
-- `packages/ai/src/providers/data/` 是 gitignored，不進版本庫。
+- `packages/ai/src/providers/data/` 是 gitignored，不進版本庫。**catalog 的
+  `compat` / `finalize` 在 generate-models 時烘進那份 JSON**，所以動了
+  `packages/ai/catalog/` 就必須重跑 `npm --prefix packages/ai run generate-models`，
+  否則本機測試還在用舊 JSON（新測試會紅在 `getModel(...).compat` 未更新）。
+  上游同機器的 `dist/` 也可能是舊的：`@earendil-works/pi-*` 套件符號連結指向
+  `packages/*/dist/`，TUI 類的改動要 `npm run build:offline` 才會被別人的測試看到。
 - 直依賴一律釘精確版（`npm run check` 的 `check:pinned-deps` 會擋）。
-- 變更 lockfile 前确认可以提交（pre-commit 會擋，除非 `PI_ALLOW_LOCKFILE_CHANGE=1`）。
+- 變更 lockfile 前方可提交（pre-commit 會擋，除非 `PI_ALLOW_LOCKFILE_CHANGE=1`）。
 
 ## 盤點分歧
 
