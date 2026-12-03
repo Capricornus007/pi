@@ -104,10 +104,13 @@ export {
 	type HarnessSession,
 	type HarnessTool,
 	type HeldThing,
+	type InterfaceHarness,
+	InterfaceHarnessParts,
+	type InterfaceHeld,
+	type KindPart,
 	makeAsAgent,
 	type ThingHarness,
 	ThingHarnessParts,
-	thingFamilyMemberHarness,
 	thingHarness,
 } from "../../../plugins/things/contract.worker.ts";
 export { chord, withChordHost } from "./chord-scope.ts";
