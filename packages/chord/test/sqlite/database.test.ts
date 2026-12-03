@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { BOUND_LIMIT, type SqliteDatabase } from "../../src/sqlite/index.ts";
 import { openNodeSqliteDatabase } from "../../src/sqlite/node.ts";
-import { compileCounting, SQLITE_COUNTS_COMPILES_ONLY } from "./helpers.ts";
+import { COUNTS_COMPILES, compileCounting } from "./helpers.ts";
 
 const SELECT_BARE = "SELECT n FROM numbers WHERE n >= ? ORDER BY n LIMIT ?";
 const SELECT_BOUND = `SELECT n FROM numbers WHERE n >= ? ORDER BY n ${BOUND_LIMIT}`;
@@ -28,16 +28,16 @@ describe("a bound limit", () => {
 
 	// D83: SQLite's planner reads a bare `LIMIT ?`'s value, so each bind expires the statement and the next run
 	// compiles it again (b1177's 11 µs against 0.9 µs a lookup). If a SQLite version stops doing either, this says so.
-	it.skipIf(!SQLITE_COUNTS_COMPILES_ONLY)(
-		"is compiled once whatever the limit; a bare LIMIT ? compiles at every run (skipped unless the authorizer observes compiles only, node 28+)",
+	it.skipIf(!COUNTS_COMPILES)(
+		"is compiled once whatever the limit; a bare LIMIT ? compiles at every run (skipped where node:sqlite has no setAuthorizer)",
 		async () => {
-			const { db, authorizerSelects } = compileCounting();
+			const { db, compiles } = compileCounting();
 			await numbers(db);
 			const runs = async (sql: string): Promise<number> => {
 				await db.all(sql, 0, 1);
-				const before = authorizerSelects();
+				const before = compiles();
 				for (const limit of [1, 1, 5, -1]) await db.all(sql, 0, limit);
-				return authorizerSelects() - before;
+				return compiles() - before;
 			};
 			expect(await runs(SELECT_BOUND)).toBe(0);
 			expect(await runs(SELECT_BARE)).toBe(4);
