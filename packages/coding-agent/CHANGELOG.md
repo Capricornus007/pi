@@ -6,6 +6,7 @@
 
 - `getShellConfig()` returns `commandTransport: "env"` for Git Bash and other `bash.exe` on Windows, except WSL launchers: the command goes in the environment variable named by the new `SHELL_COMMAND_ENV_VAR` export, not after `args`. Extensions that spawn the shell from `getShellConfig()` must set that variable; appending the command to `args` fails with an error ([#12340](https://github.com/earendil-works/pi/issues/12340))
 - `SessionManager.open(path)` without `sessionDir` now creates new sessions (`/new`, `/fork`, `/clone`) in the default directory of the session's cwd instead of the opened file's folder. Pass the folder as `sessionDir` to keep the old behavior. `usesDefaultSessionDir()` now says whether a custom session directory was given, rather than comparing folders
+- A saved OpenRouter model whose `api` is `openrouter-images` is restored as `openrouter-chat-images`: `openrouter-images` now means OpenRouter's `POST <baseUrl>/images` endpoint, so a list saved by pi 1.7.0 or older would send chat-completions image models there until the next network refresh, which print mode never runs. The rewrite only applies to lists with image models and no `openrouter-chat-images` ones, so lists saved after the rename are untouched
 
 ### Added
 
