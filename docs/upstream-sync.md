@@ -70,7 +70,11 @@ node "$(git rev-parse --show-toplevel)/node_modules/vitest/dist/cli.js" --run te
 
 ```bash
 # 只 add 自己改的檔（多 session 並行，禁 git add -A / git add .）
-git add <path1> <path2>
+# 取路徑清單要連新檔一起：git status --porcelain 前兩欄只列已追蹤檔的變更，
+# 新增檔在 '??' 區段，只擷前兩欄會漏掉整批新檔（ERNDL-1354 就因此少交 10 個檔）。
+changed=$(git status --porcelain | grep -v '^??' | awk '{print $NF}')
+untracked=$(git status --porcelain | grep '^??'  | awk '{print $NF}')
+git add $changed $untracked
 git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
 ```
 
@@ -115,6 +119,23 @@ git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
 - 檔案裡有 fork 自研的 `t` / i18n 呼叫（上游無 i18n）→ 逐 hunk 搬功能，保留翻譯。
 - 上游刪掉了我方正在消費的函式/參數 → 先找 fork 的消費點，跟著改；沒有就留著不動。
 - 上游該檔同時被「新功能」和「純搬運」兩種意圖改過 → 拆成多批，先搬純搬運部分。
+
+## 降級方案（已預先授權）
+
+某些上游 ticket 需要**尚未移植的上游狀態**才能成立。硬搬會產生兩種壞結果：為了讓 tsc 過而改壞語意，
+或把好幾個 ticket 打成一長串才能編譯。兩者都禁止。
+
+判定標準：**實測可編譯**。在隔離副本把該 ticket 的檔套上去、跑 `tsc --noEmit`（或 `npm run check`）：
+
+- 0 錯誤 → 正常批次。
+- 錯誤指回**本批自己該有的檔**（漏 import 區段、漏新檔）→ 補齊再驗。
+- 錯誤指回**別的 ticket 才有的模組**（例如 `Cannot find module './cache-commit.ts'`、
+  `TableSql.getManyColumns` 不存在）→ 該 ticket 不是獨立可移植的。兩條路：
+  1. 先把它的前置 ticket 吃掉（ERNDL-1354 就是這樣被提前的：它是 ERNDL-1399 的前置，
+     硬搬後者會炸出 2300+ 個 tsc 錯誤，根因正是缺 cached tables 這一塊）；或
+  2. 記進 `packages/chord/docs/slices.md` 的 Carry-over，**寫明缺哪個前置**，然後跳過。
+
+連續兩批都出現「搬不動」時停下來回報，由維護者決定是否為那幾個大塊調整整個順序，或接受降級。
 
 ## 已知既有問題（非同步造成，別當成環境噪音）
 
