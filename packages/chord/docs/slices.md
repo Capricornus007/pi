@@ -633,6 +633,21 @@ Left by the first part itself:
   outbox (decision "The outbox is optional, internal and versioned") starts its sync from an archive.
 - Snapshot reads for large exports on a second SQLite connection (S4), if exports get large.
 
+### 上游 ERNDL-1390 / ERNDL-1399 / ERNDL-1411 / ERNDL-1406：本倉庫尚未移植（缺上游前置）
+
+跟著上游逐 spec 同步時，這幾個 ticket **實測無法獨立移植**（在隔離副本套上後 `tsc --noEmit` 不是 0 錯誤，
+且錯誤指回本批以外的模組）。記在這裡，免得下一個人重工：
+
+- **ERNDL-1390**（a cache keeps only the rows its `where` holds）：缺 `store/cache-commit.ts`
+  （一個 private module）與 `TableSql.getManyColumns`。→ 等 cache 的讀回/變更 feed 鏈补齐。
+- **ERNDL-1399**（an ordered member over a changing input）：`self.state` 未存在於 `Self`，
+  且 `host/attempt.ts`、`staging.ts`、`node/app/*`、`surfaces/preference.ts` 都還要更後的上游狀態。
+  → 需要先有 ERNDL-1381/1382 的 ordered source 進階語意。
+- **ERNDL-1411 / ERNDL-1406**（list 讀取與 SQL 編碼）：與 ERNDL-1399 同族，互相咬在一起。
+
+原則（見 `docs/upstream-sync.md` 的「降級方案」）：不為了讓 tsc 過而改壞語意，也不把多個 ticket
+打成一串硬湊；缺的前置寫明，等前置落地後回頭重試。ERNDL-1354 就是先被提前吃掉的那個前置。
+
 ### Outside the slices
 
 - The playground's runtime tests fail on a stale `node_modules` copy of chord 1.3.0; relink with
