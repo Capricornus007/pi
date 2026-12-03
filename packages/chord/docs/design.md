@@ -286,7 +286,7 @@ background, as a tagged `HostError`: `listener_error` (a watch listener threw), 
 threw), `activation_failed { object, failure }`, `close_failed { object, native, error }`, `close_timeout { object,
 native }`, `drain_timeout { object }`, `protocol_error { error }`, `link_closed { reason: "heartbeat", role }` (slice 15
 §4), `resolve_failed { address, error }`; later routine
-errors (slice 5), `derive_failed { object, member?, error }` (a derive's compute threw, once per failure episode, slice 6a), the registries' `registry_conflict { registry, message, plugins }`, `registry_failed { registry, error }`, `contribution_failed { registry, plugin, type?, error }` and `contribution_refused { registry, plugin, type?, version }` (each once per episode, slice 8), `object_failed { object, failure }` (a live object failing, slice 6a, `broken`; `transient` when a `self.follow` source failed, slice 6b R4; `failure` where the value is a `FailureCause`, `error` otherwise, 2026-10-27), `follow_failed { object, error }` (a `self.follow(over, attach)` source failed while live: the member is failed, the object live; once per failure episode, ERNDL-1191; also an ordered source's failure, once per episode for the source while its lists fail quietly, ERNDL-1317), `query_failed { object, query, error }` (a live read's run failed after its object went live, once per episode; for a list over an ordered member only a failure of its path, `query` the member's label), `job_interrupted { object, job, id, restarts }` (a persisted run ended at the restart limit, slice 6b D6), `parked_long { object, waitingFor, state, since }` (an attempt parked longer than its `readyTimeout`, whatever its blocker, once per parking episode: a diagnostic of a ring across hosts started at the same moment or a long wait, slice 7a, audit A11, §6), the reports of mistakes that would otherwise look like slowness (decision "Mistakes that wait are reported at once", 2026-11-03): `registry_undeclared { registry, plugins }` (at a publication, or when a host-lifetime object's contributions enter, a registry with contributions and no provider here, naming its contributing plugins; again only once they change), `unbound_long { waitingFor, error, since }` (a request waiting unbound after the publication, below) and `transaction_cancelled { object, error }` (§8), and `storage_failed { error }`
+errors (slice 5), `derive_failed { object, member?, error }` (a derive's compute threw, once per failure episode, slice 6a), the registries' `registry_conflict { registry, message, plugins }`, `registry_failed { registry, error }`, `contribution_failed { registry, plugin, type?, error }` and `contribution_refused { registry, plugin, type?, version }` (each once per episode, slice 8), `object_failed { object, failure }` (a live object failing, slice 6a, `broken`; `transient` when a `self.follow` source failed, slice 6b R4; `failure` where the value is a `FailureCause`, `error` otherwise, 2026-10-27), `follow_failed { object, error }` (a `self.follow(over, attach)` source failed while live: the member is failed, the object live; once per failure episode, ERNDL-1191; also an ordered source's failure, once per episode for the source while its lists fail quietly, ERNDL-1317, reported on a microtask once the failing call is applied, ERNDL-1381), `query_failed { object, query, error }` (a live read's run failed after its object went live, once per episode; for a list over an ordered member a failure of its path or a `project` that threw, `query` the member's label, reported on a microtask once the failing call is applied), `job_interrupted { object, job, id, restarts }` (a persisted run ended at the restart limit, slice 6b D6), `parked_long { object, waitingFor, state, since }` (an attempt parked longer than its `readyTimeout`, whatever its blocker, once per parking episode: a diagnostic of a ring across hosts started at the same moment or a long wait, slice 7a, audit A11, §6), the reports of mistakes that would otherwise look like slowness (decision "Mistakes that wait are reported at once", 2026-11-03): `registry_undeclared { registry, plugins }` (at a publication, or when a host-lifetime object's contributions enter, a registry with contributions and no provider here, naming its contributing plugins; again only once they change), `unbound_long { waitingFor, error, since }` (a request waiting unbound after the publication, below) and `transaction_cancelled { object, error }` (§8), and `storage_failed { error }`
 (slice 6a), which every app must handle: Chord never ends the process,
 the app exits with its own code for its supervisor or reopens.
 
@@ -2308,27 +2308,43 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
 
 - **The source** (`self.ordered(attach)`): `attach` has `self.follow`'s shape, a `FollowAttach` resolving with the
   attachment `{ value, detach }` (`undefined`: absent), its value every row in the member's order (immutable by
-  convention), each change a `WatchCall` whose ops are Chord ops on that array (its `retired` flag is ignored: an
-  ordered member is no document). **Demand** (as ERNDL-1242's readers): it attaches on the microtask after the first
-  list's window opened (a list reads only while followed; outside the window's batch, since the runtime may call Chord),
-  when a window still reads it then (a window opened and closed in one turn attaches nothing, and the source is idle
-  again: a window opening later attaches it), and detaches a microtask after the last window closed, if none opened
-  meanwhile; detached it keeps no rows. Every list over the member of one provider object (screens with equal params)
-  shares one attachment; each list has its own window. A call inside a running batch (a provider adopting in the store's
-  commit step) is applied there, a call outside one in one batch on the next microtask (as `self.follow`'s); applying it
-  tells every window inside that batch's adopt phase, so each list's frame is in the commit. Calls of an attachment let
-  go of count nothing; of the calls before the attachment resolved only the last counts, and is let go of once the
-  attachment resolved, failed or was let go of. **Failures:** a `failed` call fails the source (the windows' lists fail
-  with their last rows, the waiting `more` calls reject), reported `follow_failed { object, error }` once per failure
-  episode; its next value heals it, taken whole; a `failed` call made before the attachment resolved is the same failure
-  of an attachment that stays (its next value heals it). An attach that throws, rejects or answers `undefined`, and a
-  runtime ending the observer `failed`, fail it the same way and attach again after follow-over's backoff (1 s doubling
-  to 60 s, `nextDelay`) while a window is open; the object stays live (D232 4). `end({ kind: "ended" })` is final for
-  that attachment: its rows stay while lists read them, and once none does the source lets them go, and the next window
-  attaches again. The attempt's end detaches it and retires its windows. An attachment's observer and its pending
-  settlement reach the source only through the attachment's token, which the source cuts when it lets the attachment go:
-  a runtime keeping an old observer, or an attach still pending, keeps no source (a superseded provider's source is
-  collected while its attach pends), and a late attachment is detached once, its errors reported.
+  convention, or spliced in place: below), each change a `WatchCall` whose ops are Chord ops on that array (its
+  `retired` flag is ignored: an ordered member is no document). **Demand** (as ERNDL-1242's readers): it attaches on the
+  microtask after the first list's window opened (a list reads only while followed; outside the window's batch, since
+  the runtime may call Chord), when a window still reads it then (a window opened and closed in one turn attaches
+  nothing, and the source is idle again: a window opening later attaches it), and detaches a microtask after the last
+  window closed, if none opened meanwhile; detached it keeps no rows. Every list over the member of one provider object
+  (screens with equal params) shares one attachment; each list has its own window. A call inside a running batch (a
+  provider adopting in the store's commit step) is applied there, a call outside one in one batch on the next microtask
+  (as `self.follow`'s); applying it tells every window inside that batch's adopt phase, so each list's frame is in the
+  commit. **One rule per source, decided at its declaration:** a plain source (`self.ordered(attach)`) is as above:
+  immutable arrays, the calls made outside a batch applied together on the next microtask, no splicing in place. A
+  source over the owner's values (`self.ordered(attach, { project })`, below) applies **every** call at once: inside the
+  running batch, or outside one in a commit of its own (`batch.within`), never queued. So each call is read against the
+  array and the projections as they are at that call: its owner may splice its array in place, hand a new one (a
+  rebuild, whole, off the commit path) and splice that one in place right after, and a mark told in a later batch is
+  never read into an earlier call. Telling from the cache feed, inside the commit's batch, its frames are that commit's;
+  a call outside one is a frame of its own. Either way the owner never changes an array it passed as an op's values
+  (windows keep them as given). Calls of an attachment let go of count nothing; of the calls before the attachment
+  resolved only the last counts, and is let go of once the attachment resolved, failed or was let go of. **Failures:** a
+  `failed` call fails the source (the windows' lists fail with their last rows, the waiting `more` calls reject),
+  reported `follow_failed { object, error }` once per failure episode; its next value heals it, taken whole. **Reported
+  once the failing call is applied:** an ordered source's `follow_failed`, and a list's `query_failed` over an ordered
+  member, reach `onError` on a microtask, after the call that failed was applied to every window. A report's handler may
+  correct the runtime at once (drop the record a projection could not read, supply a fallback value, fail it again): its
+  calls are then ordinary calls, each applied in its own right against the array and the projections as its call finds
+  them, never in the middle of the failing one, which would overwrite them; every failure episode among them is
+  reported. The cost is one microtask per report, none per value. A `failed` call made before the attachment resolved is
+  the same failure of an attachment that stays (its next value heals it). An attach that throws, rejects or answers
+  `undefined`, and a runtime ending the observer `failed`, fail it the same way and attach again after follow-over's
+  backoff (1 s doubling to 60 s, `nextDelay`) while a window is open; the member fails, the object stays live. `end({
+  kind: "ended" })` is final for that attachment: its rows stay while lists read them, and once none does the source
+  lets them go, and the next window attaches again. The attempt's end detaches it and retires its windows. An
+  attachment's observer and its pending settlement reach the source only through the attachment's token, which the
+  source cuts when it lets the attachment go: a runtime keeping an old observer, or an attach still pending, keeps no
+  source (a superseded provider's source is collected while its attach pends), and a late attachment is detached once,
+  its errors reported. A `detach` that throws is reported (`follow_failed`) on a microtask too, so after the failure
+  that ended its attachment.
 - **The ops the windows follow:** top-level splices `["p", [], at, removed, rows]` in ascending order (each at or after
   the rows the one before put in) are the cheap path, read once by the source as splices of the rows before
   (`ascendingSplices`: one pass over the ops, whatever the number of windows): splices that touch (one starting where
@@ -2344,6 +2360,31 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   `before`'s object (`after` is the caller's new array, handed over), so it sends nothing; a changed one is a splice of
   one row out and one in. A provider that knows what changed (the index's incremental sources) writes the splices
   itself.
+- **Over the owner's values** (ERNDL-1381): `self.ordered(attach, { project })`. The array holds any values (the owner's
+  cached records, a view's references to them), and `project(value)` makes the member's row of one (its declared schema:
+  order fields and key). Readers see the member as ever (`self.list`, `more`, kept ends, `moreAfter`). The ops splice
+  values; the windows project. The owner's rule: the array is in the order of its values' current projections (the
+  member's declared order), and whatever changes a value's projection (a mark, a field) is told as a splice of that
+  value (out, and back in at its place) in the same batch: Chord never projects again a value it was not told of. A move
+  is told as ascending splices: a value moving up goes in at its new place first, then out behind it (`["p", [], to, 0,
+  [value]]`, `["p", [], from + 1, 1, []]`), one moving down out first, then in; "out, then in" for a move up is no
+  ascending splices, and every window reads the array whole (example 92: 8 projections for a move that costs 1). The
+  observer's calls are typed by the values (`OrderedValueCall<V>`: splices and whole replacements of `V`s; JSON only
+  after projection), checked: `V` comes from the attachment's declared type, and an attachment written inline annotates
+  its return type or `project`'s parameter (the observer's `V` is not inferred from its use). There is no `compare` of
+  two values: a window compares a value with its end, a position of the member's order fields (kept across restarts as
+  data, with no value behind it), and a value-to-value comparison could not serve a kept end and would compare an old
+  record with the marks as they are now. So a window projects a value when it enters the window (its first value, a
+  change, a `more`), and besides only to compare one with its end: the first value past it, for a splice reaching past
+  its last row, and the probes of a binary search through a kept end (a whole value: a first value, a value after a
+  failure, a restart, ops that are no splices), O(log n). Counted as each is made (one that throws too):
+  `chord.ordered.projected`. Nothing is cached per value: a window holds the projections of its own rows, each list its
+  own (two screens of one view project its first rows twice); a projection made to compare goes once compared. A
+  `project` that is no function, or throws, is the list's own row-making code failing, as a SQL list's mapping that
+  throws on a loaded row: nothing of the window changes, its list fails with its last rows and reports it
+  (`query_failed`, once per failure episode, on a microtask: above), a `more` whose page it fills rejects (its request
+  kept), and the next value heals it, taken whole. A source's own failure stays the source's: reported once as
+  `follow_failed`, its lists quiet.
 - **The window** (one per list, `ordered-window.ts`): the source's rows from the start of the order through the end, a
   position (the end row's values of the effective order, `OrderedEnd`), or all rows while it has none. The first value
   is a first page (`first` rows, the end at the last of them when more rows follow) or, opening through a kept end, the
@@ -2378,21 +2419,23 @@ host.serve(ThingsList, ({ workspace, view }, principal, _admitted, self) => {
   successor's; a pause ends the gap (its `more` answers `null`). **Requests** (`ListRequests`, its `ReadKey` an
   `OrderedRead`: provider, member, effective order): a `more` asked while no window can read it (the window's source
   attaching, a provider restart's gap) is the next window's of the same read, a page per request when it has rows.
-  **Failure:** the list fails with its last rows; a `more` on it with an end rejects with the failure and its page is
-  read at the value that heals it, one without an end (or without a window: its path failed) rejects at once and asks
-  nothing, as the SQL list's; a paused list's `more` answers `null` (D3). **The kept end:** `ChordObject.listMemory`
-  keeps `{ read, end }` by the list's name (a tagged `KeptEnd`); the list's object's successor, and the list reading a
-  provider's successor, open through it exactly; another provider, member or order opens a first page; a paused list
-  drops it (D96 Q6). A provider's successor attaches when the lists move to it, once it is live (no object-level
-  pre-attach, D232 5): the lists show their rows meanwhile and switch in one frame.
+  **Failure** (its source's, or a `project` that threw for one of its rows): the list fails with its last rows; a `more`
+  on it with an end rejects with the failure and its page is read at the value that heals it, one without an end (or
+  without a window: its path failed) rejects at once and asks nothing, as the SQL list's; a paused list's `more` answers
+  `null` (D3). **The kept end:** `ChordObject.listMemory` keeps `{ read, end }` by the list's name (a tagged `KeptEnd`);
+  the list's object's successor, and the list reading a provider's successor, open through it exactly; another provider,
+  member or order opens a first page; a paused list drops it (D96 Q6). A provider's successor attaches when the lists
+  move to it, once it is live (no object-level pre-attach): the lists show their rows meanwhile and switch in one frame.
 - **Cost:** per change one pass over its ops at the source, and one slice of the new rows per run several ops brought
   (made once the change read as splices: a change that falls back to whole rows copies none; shared by every window);
   per list, the splices that reach its window and at most two more, one at its length and the first past it (a
   comparison per row put in, to the end, and one for the first row past it), and one flat copy of its rows when one did;
   for a change outside it, at most two splice visits and at most one row comparison: none for a no-op, one for a single
   run or a change wholly behind the window; per `more` one copy of the window's rows and a slice of the source's; per
-  open list its window's rows (references to the source's rows, shared with the provider) and its end. No store, no SQL,
-  no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
+  open list its window's rows (references to the source's rows, shared with the provider; over the owner's values, the
+  projections of its rows, its own) and its end. With `project`, a projection per value entering a window, per
+  comparison with an end (the first past it at a splice reaching past the window's last row) and per probe of a search
+  through a kept end. No store, no SQL, no index of keys. Measured: `benchmarks.md`, "Lists over an ordered source".
 
 ### Followed members and demand (ERNDL-1242; decisions 138, 141; ERNDL-1180's option C)
 

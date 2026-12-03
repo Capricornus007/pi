@@ -166,6 +166,48 @@ await store.sessions.visible.page(args, 100, ctx, { after })    // not live: for
 - **A source of access fails closed.** A read that decides what someone may see throws when it has `more` rows
   than it read.
 
+## Rows kept in memory: ordered members
+
+When another runtime keeps the rows of a list in memory, in order (an access index, a view of cached records), it
+offers them as an ordered member: `rows: ordered(Row, { key: ["id"], order: ["hidden", "name"] })` in a `local`
+contract, implemented by `self.ordered(attach)`, and screens list it with `self.list("rows", ref.rows, { first })`.
+
+```ts
+rows: self.ordered(async (observer) => {
+	view.observers.add(observer);
+	return { value: view.records, detach: () => view.observers.delete(observer) };
+}, { project: (record: Session) => ({ id: record.id, name: record.name, hidden: marks.hidden(record.id) }) }),
+
+// after a commit, inside its batch: splice the array in place, then tell it
+view.records.splice(at, 1);
+observer.advance({ kind: "value", value: view.records, ops: [["p", [], at, 1, []]], retired: false }, ctx);
+```
+
+- **Hold your own values, project at the window.** With `{ project }` the array holds anything (your cached records,
+  a class with methods) and `project` makes the member's row of one; Chord calls it only for the values a window
+  shows, the first past a window's end, and the probes of a search through a kept end (`chord.ordered.projected`).
+  Without it, the array holds the rows themselves.
+- **Typed by your values.** The observer's calls carry them (`OrderedValueCall<V>`), checked: type the attachment
+  (`OrderedValueAttach<Session>`), or, written inline, annotate its return type or `project`'s parameter, as above.
+- **Keep the order of the projections.** The array is in the member's order of its values' rows as they project now.
+  Whatever changes a value's row (a mark, a field) you tell as a splice of that value, out and back in at its place, in
+  the same batch: Chord never projects a value again on its own.
+- **Tell a move as ascending splices.** A value whose row moves up goes in at its new place first, then out behind
+  it: `["p", [], to, 0, [value]]`, then `["p", [], from + 1, 1, []]`; one moving down goes out first, then in.
+  "Out, then in" for a move up is not ascending, and every window reads the array whole again: in example 92, 8
+  projections for a move that costs 1.
+- **Every call is applied at once.** With `{ project }`, Chord applies each call as you make it (inside the batch
+  running, else in a commit of its own), never later: splice your array in place, or hand a new one (a rebuild, as
+  `["r", values]`) and splice that one in place right after, at any time. Tell each change from the cache feed inside
+  the commit's batch to make it part of that commit's frames; never change an array you passed as an op's values.
+  Ops are top-level splices `["p", [], at, removed, values]` in ascending order, or `["r", values]`. A plain
+  `self.ordered(attach)` stays as it was: a new immutable array each time, calls made outside a batch applied together
+  on the next microtask, and `sortedSplices(before, after, Rows)` makes its ops for rows recomputed whole.
+- **Failures.** A `project` that throws fails the lists it was making rows for (`query_failed`, their last rows kept)
+  until the next value; a failed call or a failed end of your runtime fails the source (`follow_failed`). Both reach
+  `onError` a microtask later, once the failing call is applied: a handler that corrects your runtime there (drops the
+  record it could not read, supplies a fallback) makes ordinary calls, each applied in its own right.
+
 ## Tables in memory: cached tables
 
 Start with SQL: a live query or a named query answers a condition on one table. When a rule over rows of several
