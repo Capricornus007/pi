@@ -644,6 +644,11 @@ Left by the first part itself:
   且 `host/attempt.ts`、`staging.ts`、`node/app/*`、`surfaces/preference.ts` 都還要更後的上游狀態。
   → 需要先有 ERNDL-1381/1382 的 ordered source 進階語意。
 - **ERNDL-1411 / ERNDL-1406**（list 讀取與 SQL 編碼）：與 ERNDL-1399 同族，互相咬在一起。
+- **ERNDL-1381 / ERNDL-1389 / ERNDL-1395**（ordered source over owner's values、commit feed、CachedRead.rows()）：
+  彼此是一條鏈——1381 要 `DocumentDefinition` 與 `store/cache.ts` 的 `ExactlyTheSchema`/`MappedSpec`/`MappedTableOf`；
+  1389 要 1381 的 `OrderedValueAttach` 與同一個 `DocumentDefinition`；1395 要 1389 的 `subscribeCommit`。
+  三者都不是獨立可移植，要嘛整鏈一起搬、要嘛等鏈上前置齊了一起吃。實測：單獨搬任一者分別是
+  515 / 514 / 81 個 tsc 錯誤。
 
 原則（見 `docs/upstream-sync.md` 的「降級方案」）：不為了讓 tsc 過而改壞語意，也不把多個 ticket
 打成一串硬湊；缺的前置寫明，等前置落地後回頭重試。ERNDL-1354 就是先被提前吃掉的那個前置。
