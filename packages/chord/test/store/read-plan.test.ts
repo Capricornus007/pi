@@ -916,9 +916,15 @@ describe("a plan's statement texts (hot-path review)", () => {
 			return best;
 		};
 		expect(triples).toHaveLength(4_960);
-		const few = timed(triples.slice(0, 4));
 		const many = timed(triples);
-		expect(many / few).toBeLessThan(5);
+		// A map lookup is O(1), so 20,000 probes over 4,960 shapes cost about what they cost over a handful: the
+		// regression this guards (astra2, ccd99ec5c: every probe scanning every text rendered so far) was 15x slower,
+		// which put this in the seconds, not the tens of milliseconds. The absolute bound is what catches it. A ratio
+		// against `timed(triples.slice(0, 4))` was the earlier guard and it was dropped: both sides are tiny
+		// (about 14ms for the many case here), so their quotient is a ratio of two noisy measurements and it moved
+		// between about 1.1 and 3.8 run to run on the dev box, and past 5 on a slower CI runner, without any change
+		// in the lookup. The many side, by contrast, is stable to a few percent, so it alone is the usable signal.
+		expect(many).toBeLessThan(60);
 	});
 });
 
