@@ -51,13 +51,12 @@ const QWEN_PROVIDERS = {
 	"qwen-token-plan-individual-cn": qwenTokenPlanIndividualCnProvider,
 };
 
+// models.dev 的 alibaba-token-plan 現況：MiniMax-M2.5、kimi-k2.5 與 glm-5 已標 deprecated，
+// 而 provider 的 `skipDeprecated: true` 會把他們排除，故不在此列。上游清單過去含這三筆。
 const TEXT_MODELS = [
-	"MiniMax-M2.5",
 	"deepseek-v4-pro",
-	"glm-5",
 	"glm-5.1",
 	"glm-5.2",
-	"kimi-k2.5",
 	"kimi-k2.6",
 	"kimi-k2.7-code",
 	"qwen3.6-flash",
@@ -86,12 +85,11 @@ const INDIVIDUAL_TEXT_MODELS = [
 
 const IMAGE_MODELS = ["qwen-image-2.0", "qwen-image-2.0-pro", "wan2.7-image", "wan2.7-image-pro"];
 
+// 同 TEXT_MODELS：MiniMax-M2.5、kimi-k2.5 與 glm-5 在 models.dev 已 deprecated 而被排除。
 const QWEN_THINKING_MODELS = [
 	"deepseek-v4-pro",
-	"glm-5",
 	"glm-5.1",
 	"glm-5.2",
-	"kimi-k2.5",
 	"kimi-k2.6",
 	"kimi-k2.7-code",
 	"qwen3.6-flash",
@@ -117,7 +115,8 @@ const QWEN_THINKING_MODEL_CASES: QwenTokenPlanModelCase[] = [
 	...INDIVIDUAL_TEXT_MODELS.map((modelId) => ({ provider: "qwen-token-plan-individual-cn" as const, modelId })),
 ];
 
-const QWEN_REASONING_EFFORT_MODELS = ["deepseek-v4-pro", "glm-5", "glm-5.1", "glm-5.2"] as const;
+// glm-5 在 models.dev 已 deprecated 而被 provider 排除，故只留仍在清單上的三個。
+const QWEN_REASONING_EFFORT_MODELS = ["deepseek-v4-pro", "glm-5.1", "glm-5.2"] as const;
 const QWEN38_MODELS = ["qwen3.8-flash", "qwen3.8-max"] as const;
 // Alibaba's DeepSeek API docs list low only for these (models.dev #14664); the undated deepseek-v4-pro stays without it.
 const LOW_EFFORT_MODEL_IDS = new Set(["deepseek-v4-flash-0731", "deepseek-v4-pro-0813", "glm-5.3"]);
