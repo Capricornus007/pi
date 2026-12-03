@@ -813,15 +813,16 @@ host.serve(Notes, ({ session }, principal, admitted, self) => ({
   declared index or ordered index (by name, its form: kind, columns, `eq`, `where`, order, direction) are not the
   facts'; the cache may have more indexes of its own. Also in a reload's staging. A holder's reference has a read handle
   per name (`ref.facts.lines`), typed by the declaration; it holds no cache and has no reads of its own (a call is a
-  `TypeError`, a property it lacks): a step check's `read` (section 6) reads it, its reads typed (`get(key)` by the key,
-  `index(name).get(...)` by the declared forms), and the queries served from memory add theirs. Each read resolves
-  through the reference's binding to the caches of the instance the object serves now, so the owner's restart moves
-  every reader to its successor's caches. **Host-keyed members** (decision "Documents and table rows can belong to a
-  host", 2026-11-09; spec `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member by addresses of a host
-  kind; its implementation is a handle of a definition keyed by that kind (`keyed: Session`; another key kind fails the
-  activation), the reference's member takes addresses (`ref.meta.at(Session({ id }))`, checked and encoded to the
-  canonical key), and the kind's name joins the member's normal form (`{ keyed, key }`; string-keyed members keep their
-  fingerprints). A changed key kind is a change `accepts` can only refuse (a value mapping cannot map keys).
+  `TypeError`, a property it lacks): a step check's `read` (section 6) is its only reader, its reads typed (`get(key)`
+  by the key, `index(name).get(...)` by the declared forms, `rows()` by the row). Each read resolves through the
+  reference's binding to the caches of the instance the object serves now, so the owner's restart moves every reader
+  to its successor's caches. **Host-keyed members** (decision "Documents and table
+  rows can belong to a host", 2026-11-09; spec `host-keyed/spec.md` §1): `keyed(schema, Session)` keys the member by
+  addresses of a host kind; its implementation is a handle of a definition keyed by that kind (`keyed: Session`; another
+  key kind fails the activation), the reference's member takes addresses (`ref.meta.at(Session({ id }))`, checked and
+  encoded to the canonical key), and the kind's name joins the member's normal form (`{ keyed, key }`; string-keyed
+  members keep their fingerprints). A changed key kind is a change `accepts` can only refuse (a value mapping cannot
+  map keys).
 - **Methods:** `method()` (no arguments, no result), `method(args)`, `method(args, result)`, `method(undefined,
   result)`. A method without arguments omits them in the API (`ref.bump(ctx)`, implemented as `bump: async (ctx) =>
   …`); `null` is their internal and wire form (owner, 2026-10-22).
@@ -1851,7 +1852,7 @@ Spec `host-keyed/spec.md` §2 to §5.
   is admitted only while the caller's context is live; an object that cannot read an imported
   document fails alone.
 
-### Cached tables (ERNDL-1354, ERNDL-1380, ERNDL-1389, ERNDL-1390)
+### Cached tables (ERNDL-1354, ERNDL-1380, ERNDL-1389, ERNDL-1390, ERNDL-1395)
 
 Problem: a rule over several small tables (who sees what: workspaces, links, members, ticks) must answer live, for
 every screen and admission, from memory. Hand-building that cache means a loader with its own queue, a re-read of a
@@ -1871,6 +1872,7 @@ const links = self.cache(t.links, {                        // in the table owner
 links.get({ workspace: "family", thing: "groceries" });     // the row, or undefined; synchronous
 links.index("here").get("family");                          // every link in Family: a ReadonlyMap by row key, complete
 links.ordered("inOrder").rows("family");                    // in the order (the live array: read it now)
+for (const link of links.rows()) count(link);               // every link, each once, in no stated order
 self.tx(async (tx) => tx.put(t.links, { workspace: "shop", thing: "groceries", path: "pi/shop/", sort: 1 }), ctx);
 // after the commit: links.index("here").get("shop") holds the new row; nothing else was told by hand
 
@@ -1946,31 +1948,31 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   });
   ws.get({ workspace: id });                        // the record, typed by map's result; the feed carries records
   ```
-  `map` gets each row read back (`columns`, every scalar column by default, typed and read-only: `columns` and `map`
-  are separate type parameters, so the row's type comes from the listed columns) and returns a fresh plain object
-  whose top-level fields are writable; it is pure and synchronous, called once per loaded and read-back row; the record
-  is the cache's value (immutable by convention once held: the cache first swaps its interned fields' strings for the
-  owner's shared ones, in place). A record keeps the key, every column an index or ordered index reads (its columns,
-  prefix, `eq`, `where`, order) and every `intern` column under the column's name with the row's value: the indexes
-  mirror table indexes and their SQL reads are the oracle and residency's loads, so they must file what SQL finds; and
-  an `intern` column renamed or converted would leave its value unshared with nothing said. The types say which fields
-  an index may name (a table index column the record has); the values are checked per record against the values
-  SQLite returned (decoded for the comparison, never the row `map` was handed: a mapper that changed its argument is
-  caught too), a few comparisons, and a record that breaks the rule throws naming the field (at the load the
-  activation fails `broken`, in a read-back the commit is refused, as for a cell the code cannot read). So does a
-  record whose fields cannot be written (a frozen one), the interning it began undone. Every other field is the owner's
-  to rename, convert or drop. A record holds plain data: no other record (a record is a new object at every change of
-  its row, so a reference would go stale, and keeping it current would rerun the owner's code for its dependents in
-  the commit path); an id, interned, costs the same pointer and a keyed `get` follows it. It may share immutable
-  constants (one empty summary for all). A change its record leaves equal as JSON (`sameJson`: its own fields, a field
-  holding `undefined` other than a missing one) is no change. A `schema` beside `map` is what a `cached` member's facts
-  are checked against; the types hold the record to exactly the schema's fields, of its types, at every depth
-  (`FitsExactly`: the record is inferred from `map`; each member of a union record fits some member of the schema,
-  nested objects and array elements likewise; a field the record may hold that the schema lacks is refused, and so is
-  a field the schema requires that the record may lack; an optional schema field the record never holds is fine, and
-  a field the record only ever holds as `undefined` holds nothing), and Chord does not check each record against it.
-  It is a static check of `map`'s inferred type: a mapper typed `any`, or a value changed through a mutable alias of
-  a narrower type, is outside it, and there is no runtime validation.
+  `map` gets each row read back (`columns`, every scalar column by default, typed and read-only: `columns` and `map` are
+  separate type parameters, so the row's type comes from the listed columns) and returns a fresh plain object whose
+  top-level fields are writable; it is pure and synchronous, called once per loaded and read-back row; the record is the
+  cache's value (immutable by convention once held: the cache first swaps its interned fields' strings for the owner's
+  shared ones, in place). A record keeps the key, every column an index or ordered index reads (its columns, prefix,
+  `eq`, `where`, order) and every `intern` column under the column's name with the row's value: the indexes mirror table
+  indexes and their SQL reads are the oracle, so they must file what SQL finds; and an `intern` column renamed or
+  converted would leave its value unshared with nothing said. The types say which fields an index may name (a table
+  index column the record has); the values are checked per record against the values SQLite returned (decoded for the
+  comparison, never the row `map` was handed: a mapper that changed its argument is caught too), a few comparisons, and
+  a record that breaks the rule throws naming the field (at the load the activation fails `broken`, in a read-back the
+  commit is refused, as for a cell the code cannot read). So does a record whose fields cannot be written (a frozen
+  one), the interning it began undone. Every other field is the owner's to rename, convert or drop. A record holds plain
+  data: no other record (a record is a new object at every change of its row, so a reference would go stale, and keeping
+  it current would rerun the owner's code for its dependents in the commit path); an id, interned, costs the same
+  pointer and a keyed `get` follows it. It may share immutable constants (one empty summary for all). A change its
+  record leaves equal as JSON (`sameJson`: its own fields, a field holding `undefined` other than a missing one) is no
+  change. A `schema` beside `map` is what a `cached` member's facts are checked against; the types hold the record to
+  exactly the schema's fields, of its types, at every depth (`FitsExactly`: the record is inferred from `map`; each
+  member of a union record fits some member of the schema, nested objects and array elements likewise; a field the
+  record may hold that the schema lacks is refused, and so is a field the schema requires that the record may lack; an
+  optional schema field the record never holds is fine, and a field the record only ever holds as `undefined` holds
+  nothing), and Chord does not check each record against it. It is a static check of `map`'s inferred type: a mapper
+  typed `any`, or a value changed through a mutable alias of a narrower type, is outside it, and there is no runtime
+  validation.
 - **Each index mirrors a table index** (`mirroredIndex`, refused without one): the primary key or a declared index whose
   leading columns are the `byEq` columns (any order), or a `byPrefix`'s `eq` columns (any order) and then its column;
   for an ordered index, the `by` columns, then the order and the key in sequence. Each index has its SQL read
@@ -1980,16 +1982,29 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
   point: `str` is code-point order, never `'\uffff'`), any other prefix by equality (no row has it as a `/`-ending
   prefix); an ordered one with `ORDER BY` its order (none when the `by` columns fix the entry to one row). Chord's plan
   tests check `EXPLAIN` uses the mirrored index with no temporary B-tree; the exactness tests use these reads as the
-  oracle; residency loads through them.
+  oracle.
 - **Reads** are synchronous, anywhere on the host, as of the last adopted commit: `get(key)`, `index(name).get(...
   values)` (a `ReadonlyMap` by row key: every row of the entry, never a part), `ordered(name).rows(...values)` (in the
-  order), `size`. Both entry reads give the live structure, not a copy: the entry's map or array, changed in place at
-  each commit's adoption (never within a synchronous read); an entry of one row is a small one-row map, one that grows
-  to two rows or shrinks to one is a new map, an emptied entry is dropped and a later one is a new map or array, and no
-  entry gives the shared empty one. So read it now and don't keep it across turns: call `get` or `rows` again. A cache
+  order), `size`, and `rows()` (below). The two entry reads (`index(name).get`, `ordered(name).rows`) give the live
+  structure, not a copy: the entry's map or array, changed in place at each commit's adoption (never within a
+  synchronous read); an entry of one row is a small one-row map, one that grows to two rows or shrinks to one is a new
+  map, an emptied entry is dropped and a later one is a new map or array, and no entry gives the shared empty one. So
+  read it now and don't keep it across turns: call `index(...).get`, `ordered(...).rows` or `rows()` again. A cache
   never shows half a commit; a refused or rolled-back step changes nothing. Its attempt's end takes it out of the
   store's caches and its reads throw the object's error. A step check reads a cache through `read` (`CachedRead`: the
   reads, no feed).
+- **Every row: `rows()`** (ERNDL-1395): every row a cache holds, each once, in no stated order, an `IterableIterator`
+  of the rows themselves (no copy, and no index kept for it: a directory of every person needs no index over a column
+  of few values). It is live as the entry reads are: an iterator kept past a commit's adoption walks the rows map as it
+  changes. On the owner's handle it is the rows map's own iterator, O(rows), allocating per row only what a `Map`'s
+  `values()` does (counted against one); a step check's view without its group's overlay gives the same. Through the
+  overlay (it exists only while an earlier step of the check's group changed this very cache) it is a generator over
+  every adopted key and every key the overlay holds, a key it deleted included: it yields the adopted rows the overlay
+  did not change, then the overlay's present rows (a row an earlier step deleted or took out of the `where` skipped,
+  one it put or updated given once, as after). That walk is O(adopted keys + overlay keys), not O(rows yielded), and
+  allocates one iterator result per key walked and per row yielded (counted: about two per adopted row when the group
+  changed a few rows, three when it updated every row, two when it deleted every row, as after a bulk archive step,
+  yielding none).
 - **The change feed:** `subscribe(listener)` on the owner's handle calls `listener(changes)` once per adopted commit
   that changed the cache, `changes` being that commit's `{ key, before, after }` per row (rows typed as the cache's,
   `undefined`: absent; an array the listener may keep), and returns its removal. It is called inside the commit's
@@ -2072,9 +2087,8 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
      Before's interned values are released; the overlay goes with the first adoption (every step of the group ran, and
      each change carries its rows). Once every cache of the commit adopted, the change feed tells each cache's
      listeners (`subscribe`, above: the commit's changes to that cache, in the commit's publication; a listener reading
-     another cache finds it adopted too; the queries served from memory follow it), then each owner's commit listeners
-     once (`subscribeCommit`, above). A refused step, alone or replayed alone after its group rolled back, adopts
-     nothing and tells nobody.
+     another cache finds it adopted too), then each owner's commit listeners once (`subscribeCommit`, above). A
+     refused step, alone or replayed alone after its group rolled back, adopts nothing and tells nobody.
   **Cost:** the changed rows, a bulk write's key search, one read-back statement per cached table it changed; a commit
   writing no cached table stages no cache refresh (`chord.cache.read_back` counts the keys read back; a bulk write still
   stages its key selection, which on an uncached table selects nothing).
