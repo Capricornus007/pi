@@ -85,8 +85,37 @@ git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
 4. **破壞性變更 / 大重構**：最後，且要單獨一批 + 標 BREAKING。
 5. 上線前確認該批對 `packages/coding-agent`、`packages/tui`、`packages/ai` 的影響都驗到。
 
+## 為何 chord 與 apps/p4 暫不跟
+
+落後數集中在兩塊，但它們不是「漏跟」，是**範圍決策**：
+
+- **`apps/p4`（約 412 筆）**：上游 4.0 的網頁 app（base、plugins：control/harness/things/providers/environments），
+  在本倉庫沒有對應消費者。它是上游自己的產品線，不是 pi 引擎的依賴；搬進來只會得到大量
+  無法執行的檔案與其測試。
+- **`packages/chord`（約 119 筆）**：上游自研的分散式/本地儲存層（ERNDL-13xx/14xx 系列）。
+  本倉庫的持久化走自己的 `packages/durable` / 會話庫 / MCP，**沒有 import chord**（`check:ts-imports`
+  與 `check:runtime-deps` 都不認它）。上游對 chord 的每筆改良都假定 Chord 的資料模型與 v2 slice 議程，
+  移植到另一套儲存實作等於重寫，且沒有使用者可見收益。
+
+兩者的共同點：**不影響 `packages/ai` / `packages/tui` / `packages/coding-agent` 這三個引擎面**，
+也不會因為不跟而上游 API 斷裂（我方沒有任何 chord / p4 的 import 或依賴）。
+因此先吃引擎面的 22 筆，這兩塊留到有實際需求時再逐 spec 評估。
+
 ## 不適合整檔照搬的辨識訊號
 
 - 檔案裡有 fork 自研的 `t` / i18n 呼叫（上游無 i18n）→ 逐 hunk 搬功能，保留翻譯。
 - 上游刪掉了我方正在消費的函式/參數 → 先找 fork 的消費點，跟著改；沒有就留著不動。
 - 上游該檔同時被「新功能」和「純搬運」兩種意圖改過 → 拆成多批，先搬純搬運部分。
+
+## 上游提交順序的地雷
+
+`git log HEAD..upstream/main` 是**新到舊**輸出，容易把父子關係讀反。取單一檔的最終內容前，先用
+`git rev-list --children` 或 `git cat-file -e <sha>:<path>` 確認父子與存在性：
+
+- 同一串改動（如新增 API → 改名）中，**後面那筆可能把前面新增的檔整個刪掉再重建**，
+  只取中間態會拿到「功能缺席」或「半套」的程式（實例：`openrouter-images` 在改名提交中一度消失，
+  最終態才兩個 API 並存）。
+- 同理，`git checkout <sha> -- <多個檔>` 讓不同檔案落在不同 sha 的內容混在一起；
+  這批只要有一個檔應取最終態，其餘也一律取最終態（`upstream/main:<path>`），再逐檔 `diff` 核對。
+- 檔案改名要 `git mv` 出 rename 記錄：先 `git checkout HEAD -- <舊檔>` 還原，再 `git mv`，
+  最後寫入新內容；直接覆寫舊檔只會被記成 M，失去 rename 追蹤。
