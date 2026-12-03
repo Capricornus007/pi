@@ -600,6 +600,18 @@ Left by the first part itself:
   outbox (decision "The outbox is optional, internal and versioned") starts its sync from an archive.
 - Snapshot reads for large exports on a second SQLite connection (S4), if exports get large.
 
+### Cached tables (ERNDL-1354): 本倉庫尚未移植，文件先行
+
+上游的 slices.md 與 design.md 已把 cached tables（`self.cache(table, spec)`、byEq/byPrefix 索引、ordered
+索引、step checks、cached members、residency）寫成 built 狀態，但本倉庫的程式碼尚未跟著移植
+（`packages/chord/src/` 沒有 cache 模組，也沒有 cached tables 的 example）。跟著上游同步文件時**文件會超前程式**：
+
+- **讀這份文件的人請以程式為準**：看到 cached tables 的條目，先確認 `src/` 有沒有對應模組。
+- **移植完成後再回頭對齊**：把本節刪掉，並確認 slices.md 的表格與 design.md 的 §5/§6/§10/§11/§27/§29/§30
+  描述與實作一致。
+- ERNDL-1355（residency、loadable cross-unit indexes、cold ordered ranges）**尚未有上游實作**，
+  與本節一併留在 Carry-over。
+
 ### Outside the slices
 
 - The playground's runtime tests fail on a stale `node_modules` copy of chord 1.3.0; relink with
