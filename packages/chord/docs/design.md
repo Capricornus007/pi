@@ -1983,12 +1983,16 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
      <its condition>` in the step's transaction, at its search's cost, the same condition the write then uses; a host
      data delete selects the keys holding the address, an import names the keys it puts.
   2. **The writes** run as before.
-  3. **The read-back**, staged after the commit's writes (`CacheRefresh`): each changed key's final row by key, one
-     prepared statement per table. The database evaluates every expression (`concat`, `replacePrefix`, `add`): there is
-     no second evaluator. An absent row is a deletion; a row equal in every cached column to its row before (a
-     record: equal as JSON) is no change. Its text values are interned at once; each change is registered with the
-     refresh as it is made, so a read-back failing midway (a cell the code cannot read) releases what it took when the
-     step does not stand.
+  3. **The read-back**, staged after the commit's writes (`CacheRefresh`): every changed key's final row by one
+     statement per table, the keys bound as one JSON array (`json_each(?)` joined on the key's columns, as `inArray`
+     binds its values; SQLite searches the primary key once per key): one text whatever the count, so it is prepared
+     once per table, and one bound value, so no adapter's limit on bound variables applies (a Durable Object's SQLite
+     refused the 128 to 256 bound variables of an earlier form, 128 keys a statement). One statement and one await per
+     key cost about 2 µs a row (ERNDL-1382's profile, `benchmarks.md`). The database evaluates every expression
+     (`concat`, `replacePrefix`, `add`): there is no second evaluator. An absent row is a deletion; a row equal in every
+     cached column to its row before (a record: equal as JSON) is no change. Its text values are interned at once; each
+     change is registered with the refresh as it is made, so a read-back failing midway (a cell the code cannot read)
+     releases what it took when the step does not stand.
   4. **The overlay** (`store/cache-overlay.ts`): the change `{ key, before, after }`, before taken from the group's
      earlier steps or the adopted rows, recorded per row key and per index entry under the group's backend
      transaction. A later step of the group and a step check read through it (an index entry as the adopted one with the
@@ -2003,28 +2007,49 @@ members.index("underFor").get("pi/family/", "person/ann");  // Ann's rows under 
      listeners (`subscribe`, below: the commit's changes to that cache, in the commit's publication; a listener reading
      another cache finds it adopted too; the queries served from memory follow it). A refused step, alone or replayed
      alone after its group rolled back, adopts nothing.
-  **Cost:** the changed rows, a bulk write's key search, one keyed read per changed key of a cached table; a commit
+  **Cost:** the changed rows, a bulk write's key search, one read-back statement per cached table it changed; a commit
   writing no cached table stages no cache refresh (`chord.cache.read_back` counts the keys read back; a bulk write still
   stages its key selection, which on an uncached table selects nothing).
 - **Memory:** the key's, every index's equality and prefix text values and `intern`'s columns are interned per owner
   (`store/interner.ts`, one for the caches of an attempt: an id held by rows of several of its tables is one string),
   counted, released with its last holder; a `byPrefix` entry holds its prefix while it exists; order columns are not
   interned unless listed (they form no key, so a shared string would save only their duplicated text); an `opt(...)`
-  column is read by its row's own property (an absent `constructor` is no inherited member). An index entry
-  of one row (most entries of an index by thing, by party or by row) is a `OneRow`, its key and row, a read-only map of
-  that row (two fields where a `Map` holds a hash table; measured, 77 B a row with its slot in the index against 261 B
-  as a `Map` each, `benchmarks.md` "Cached tables"); a `Map` only from the second row. It needs no allocation per
-  read: the rules read entries on hot paths, and steady young-generation garbage costs pauses. An entry that keeps
-  changing between one row and two makes a new map each time, a `Map` of two rows at most. A key of several columns,
-  and an entry key of several columns, is a short text of the values' numbers (base 36, integers as digits, booleans
-  `t` or `f`, joined by `.`), never the values joined; numbers only grow, so a key of a released value names no row
-  again. An emptied entry and an emptied
-  ordered array are released. A splice of an ordered array moves O(n) slots: each adoption counts the splices that
-  happened and the bytes they moved (`chord.cache.splices`, `chord.cache.bytes_moved`, 8 per slot; a row `where` leaves
-  out is no splice). `test/bench/cache.ts` measures the heap per row (target 300 bytes for the things layer's rows),
-  the read-back and adoption per row of an update (target 5 µs) and a load of 2 M rows (`benchmarks.md`, "Cached
-  tables"). Both targets are missed as measured (518 B a links row, 17.5 µs a row of an update), open in [ERNDL-1382
-  Chord: cached rows and updates miss their targets](https://linear.app/earendil/issue/ERNDL-1382).
+  column is read by its row's own property (an absent `constructor` is no inherited member). An index entry of one row
+  (most entries of an index by thing, by party or by row) is a `OneRow`, its key and row, a read-only map of that row
+  (two fields where a `Map` holds a hash table; measured, 77 B a row with its slot in the index against 261 B as a `Map`
+  each, `benchmarks.md` "Cached tables"); a `Map` only from the second row. It needs no allocation per read: the rules
+  read entries on hot paths, and steady young-generation garbage costs pauses. An entry that keeps changing between one
+  row and two makes a new map each time, a `Map` of two rows at most. A key of several columns, and an entry key of
+  several columns, is a short text of the values' numbers (base 36, integers as digits, booleans `t` or `f`, joined by
+  `.`), never the values joined; numbers only grow, so a key of a released value names no row again. An emptied entry
+  and an emptied ordered array are released. A splice of an ordered array moves O(n) slots, by a plain loop
+  (`copyWithin` runs on V8's generic path, slot by slot: the ordered index's share of the bench's reordering update fell
+  from 9.2 to 2.1 µs a row with the loop, ERNDL-1382): each adoption counts the splices that happened and the bytes they
+  moved (`chord.cache.splices`, `chord.cache.bytes_moved`, 8 per slot; a row `where` leaves out is no splice). An
+  interned value is one `Interned` (its string, number and holder count) whoever holds it; keeping a value held once as
+  its number alone was measured and not taken: it saves 48 B for such a value but makes a shared one two strings (a map
+  gives no key back), and the values a cache interns are mostly shared (a workspace's id is its row's key and its
+  children's parent).
+- **What a cached row and an update cost, part by part** (`test/bench/cache.ts`'s `parts` and `costs`, measured on a
+  links row of two key columns, three more columns and four indexes; `benchmarks.md`, "Cached tables", ERNDL-1382).
+  The targets are these parts, each with what it holds; one target per row (300 B) or per update row (5 µs) said
+  nothing about a row whose shape and indexes vary:
+  - the key of two columns, one an id held by that row only: 264 B a row (the row object, the id's text, the key's
+    short text and its slot in the rows map, the id's `Interned`);
+  - each further column: its slot and its value (a text column's own string unless interned);
+  - an index entry shared by many rows: 29 B a row (a slot in the entry's `Map`); a one-row entry: 77 B (a `OneRow`:
+    no allocation per read); an ordered index: 11 B a row (an array slot);
+  - a prefix index: per prefix the row is under, a slot in a shared entry (29 B), or a one-row entry (77 B) where the
+    prefix is the row's alone; interning its column saves the row's own copy only where rows share the value (the
+    bench's paths, shared by 1,000 rows: +10 B a row net);
+  - keeping the cache current in an update: 5.9 µs a row with three indexes (derived: the key selection, the
+    read-back, decoding, interning, recording the group's overlay, filing; the whole uncached commit, 1.45 µs a row,
+    outside it). The overlay is recorded even when no later step of the group reads it; recording it only for one was
+    considered and not taken (up to about 0.7 µs a row, an estimate), since it changes when the overlay is built;
+  - the ordered index's share of an update: about 2.1 µs a row, 8.4 ns a slot moved, amortized over the bench's moves
+    (the slots between a row's old and new places, and the index's routing and search for them).
+  A change that raises a part is a regression the bench names. The load of 2 M rows: 6.9 s, 487 B a row (about 974
+  MB), `benchmarks.md`.
 - **Step checks** (section 6) read caches through the overlay; **`cached` members** (section 5) let other objects on
   the host read an owner's caches inside them.
 

@@ -1,9 +1,10 @@
 // Benchmark of cached tables (ERNDL-1354, design §10 "Cached tables"): a links table of the things layer's shape (UUID
 // ids for workspaces and things, a path, a sort, a kind) with `rows` rows, cached with the indexes the access model
 // declares (by workspace, by thing, under a path, ordered by sort per workspace). Measured:
-// - `activation`: the cache's load of every row (ms) and the heap it holds per row (bytes, interned; target 300);
-// - `update`: one `updateWhere` changing `batch` rows (their sort): the step's key selection, read-back and the
-//   adoption, per row (µs; target 5), and the counters `chord.cache.read_back` and `chord.cache.bytes_moved`;
+// - `activation`: the cache's load of every row (ms) and the heap it holds per row (bytes, interned);
+// - `update`: one `updateWhere` changing `batch` rows (their sort): the whole commit per row (µs), and the counters
+//   `chord.cache.read_back` and `chord.cache.bytes_moved` (the targets are per part: `parts` and `costs` below,
+//   `benchmarks.md`);
 // - `keyed`: single keyed updates, one commit each (µs per commit);
 // - `entries` (ERNDL-1380): the heap an index takes per row, over `rows` rows whose entries hold one row each and over
 //   `rows` rows whose entries hold two (an index by row of a marks table keyed by row and mark), less the same cache
@@ -13,11 +14,22 @@
 //   cached whole with the World's four indexes (`whole`), and as the owner's records through `map` (`records`: the
 //   sidebar's fields, seconds, interned enums and people): the heap per row of each. `records` needs `map`: on code
 //   without it, pass `entries,whole` (there `map` is no key of a spec, and the section would cache whole rows).
-// Medians (min and max) of 50 rounds after 5 warm ones; six GCs 20 ms apart before each heap reading. Run through
-// heavy.sh bench (the daily run on main), by hand from packages/chord:
+// - `parts` (ERNDL-1382): the links row's heap part by part, each spec loaded alone and adding one part to the one
+//   before: the key's columns, the other columns, a byEq index of shared entries (`here`), one of one-row entries
+//   (`byThing`), a prefix index (`under`), an ordered index (`inOrder`);
+// - `costs` (ERNDL-1382): an `updateWhere` of a workspace's `batch` rows timed without a cache (the whole uncached
+//   commit), with the cache but no ordered index, and with the bench's spec, each on workspaces no round touched
+//   before; keeping the cache current per row (the key selection, the read-back, the overlay's recording, adoption) is
+//   the second's median less the first's, and the ordered index's share the third's less the second's, amortized over
+//   this workload's moves (per slot moved: over `chord.cache.bytes_moved` / 8): both derived from the medians. It needs
+//   `rows` a multiple of `batch` (whole workspaces) and at least 9 workspaces (3 variants of 2 warm rounds and 1).
+// Medians (min and max) of 50 rounds after 5 warm ones (`costs`: the workspaces shared out, after 2 warm ones each);
+// six GCs 20 ms apart before each heap reading. Run through heavy.sh bench (the daily run on main), by hand from
+// packages/chord:
 //   node --conditions=source --experimental-strip-types --expose-gc test/bench/cache.ts [rows] [batch] [extra]
-// `extra` is a comma list of the ERNDL-1380 sections to run besides the first three: entries, whole, records (default:
-// all three).
+// `extra` is a comma list of the sections to run besides the first three: entries, whole, records, parts, costs
+// (default: all). The first line names the commit measured and whether `src` is unchanged from it.
+import { execSync } from "node:child_process";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { BACKGROUND_CONTEXT as context, withTelemetry } from "../../src/context/index.ts";
 import { bool, byEq, byPrefix, int, local, method, obj, opt, str } from "../../src/contracts/index.ts";
@@ -35,8 +47,12 @@ import {
 
 const rowCount = Number(process.argv[2] ?? 200_000);
 const batchSize = Number(process.argv[3] ?? 1000);
-const extra = new Set((process.argv[4] ?? "entries,whole,records").split(","));
-console.log(`node ${process.version}; rows ${rowCount}, batch ${batchSize}, extra ${[...extra].join(",")}`);
+const extra = new Set((process.argv[4] ?? "entries,whole,records,parts,costs").split(","));
+const head = execSync("git rev-parse --short HEAD", { encoding: "utf8" }).trim();
+const source = execSync("git status --porcelain -- src", { encoding: "utf8" }).trim() === "" ? "clean" : "CHANGED";
+console.log(
+	`commit ${head} (src ${source}); node ${process.version}; rows ${rowCount}, batch ${batchSize}, extra ${[...extra].join(",")}`,
+);
 const ROUNDS = 50;
 const WARM = 5;
 
@@ -61,6 +77,20 @@ const Store = local("bench.links", {
 /** The workspaces the rows are spread over (each holding `batchSize` rows), and every row's thing. */
 const workspaces = Array.from({ length: Math.max(1, Math.ceil(rowCount / batchSize)) }, () => crypto.randomUUID());
 const things = Array.from({ length: rowCount }, () => crypto.randomUUID());
+
+/** The warm rounds of each `costs` variant, on workspaces of their own. */
+const COST_WARM = 2;
+
+/**
+ * The scored rounds of each `costs` variant: the workspaces shared out among its three variants. Each round's figure
+ * is a workspace's time over `batch`, so the section needs whole workspaces of `batch` rows and a round to score.
+ */
+const costRounds = Math.floor(workspaces.length / 3) - COST_WARM;
+if (extra.has("costs") && (rowCount % batchSize !== 0 || costRounds < 1)) {
+	throw new Error(
+		`costs: needs rows a multiple of batch (whole workspaces) and at least ${3 * (COST_WARM + 1)} workspaces; ${rowCount} rows, batch ${batchSize}`,
+	);
+}
 
 const facet = defineFacet((h) => {
 	h.serve(Store, (_, self) => {
@@ -369,4 +399,146 @@ if (extra.has("whole") || extra.has("records")) {
 		console.log(`records (${records} workspaces, ${cached}): ${per.toFixed(0)} bytes per row`);
 	}
 	await worldStore.close(context);
+}
+
+/** The columns of the `parts` and `costs` sections' links: `Links`' columns. */
+const PART_COLUMNS = { workspace: str(), thing: str(), of: str(), path: str(), sort: int() };
+
+/** The links of the `parts` and `costs` sections: `Links`' shape in a store of their own, cached as `cachedAs` says. */
+const PartLinks = defineTable("bench.parts", {
+	version: 1,
+	columns: PART_COLUMNS,
+	key: ["workspace", "thing"],
+	indexes: { by_thing: ["thing"], by_path: ["path"], by_sort: ["workspace", "sort"] },
+});
+
+const Parts = local("bench.parts", {
+	version: 1,
+	params: {},
+	members: {
+		fill: method(obj({ from: int(), count: int() })),
+		shift: method(obj({ workspace: str(), by: int() })),
+	},
+});
+
+const INDEXES = { here: byEq("workspace"), byThing: byEq("thing"), under: byPrefix("path") } as const;
+const ORDERED = { inOrder: { by: byEq("workspace"), order: ["sort"] } } as const;
+
+/** The spec the next activation of `Parts` caches with; `undefined`: no cache. */
+let cachedAs: CacheSpec<typeof PART_COLUMNS> | undefined;
+
+const partsFacet = defineFacet((h) => {
+	h.serve(Parts, (_, self) => {
+		const links = self.table(PartLinks);
+		if (cachedAs !== undefined) self.cache(links, cachedAs);
+		return {
+			fill: async ({ from, count }, ctx) => {
+				await self.tx(async (tx) => {
+					for (let at = from; at < from + count; at++) {
+						const workspace = workspaces[at % workspaces.length]!;
+						tx.put(links, {
+							workspace,
+							thing: things[at]!,
+							of: "notes.notes",
+							path: `pi/${workspace}/`,
+							sort: at,
+						});
+					}
+				}, ctx);
+				return null;
+			},
+			shift: async ({ workspace, by }, ctx) => {
+				await self.tx(async (tx) => tx.updateWhere(links, (l) => eq(l.workspace, workspace), { sort: by }), ctx);
+				return null;
+			},
+		};
+	});
+});
+
+if (extra.has("parts") || extra.has("costs")) {
+	const partsStore = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
+	cachedAs = undefined;
+	const partsFiller = createHost({ store: partsStore, onError: console.error });
+	await partsFiller.load([{ name: "bench", facet: partsFacet }], context);
+	const filling = await partsFiller.get(Parts, {}, context);
+	for (let from = 0; from < rowCount; from += 10_000) {
+		await filling.fill({ from, count: Math.min(10_000, rowCount - from) }, context);
+	}
+	await partsFiller.close(context);
+
+	if (extra.has("parts")) {
+		console.log(`parts: heap per links row, each spec adding one part (${rowCount} rows)`);
+		let before = 0;
+		for (const [what, spec] of [
+			["the key's columns (workspace, thing)", { columns: ["workspace", "thing"] }],
+			["+ the other columns (of, path, sort)", {}],
+			[`+ a byEq index of shared entries (here: ${batchSize} rows each)`, { indexes: { here: INDEXES.here } }],
+			["+ a byEq index of one-row entries (byThing)", { indexes: { here: INDEXES.here, byThing: INDEXES.byThing } }],
+			["+ a prefix index (under: two shared entries a row)", { indexes: INDEXES }],
+			["+ an ordered index (inOrder: the bench's spec)", { indexes: INDEXES, ordered: ORDERED }],
+		] as const) {
+			cachedAs = spec;
+			const per = await heapPerRow(partsStore, partsFacet, (on) => on.get(Parts, {}, context), rowCount);
+			const added = before === 0 ? "" : ` (${per - before >= 0 ? "+" : ""}${(per - before).toFixed(0)})`;
+			console.log(`  ${what}: ${per.toFixed(0)} B${added}`);
+			before = per;
+		}
+	}
+
+	if (extra.has("costs")) {
+		const variants = [
+			["no cache (the whole uncached commit)", undefined],
+			["the cache without its ordered index", { indexes: INDEXES }],
+			["the bench's spec", { indexes: INDEXES, ordered: ORDERED }],
+		] as const;
+		console.log(
+			`costs: updateWhere of a workspace's ${batchSize} rows, µs per row, ${costRounds} rounds after ${COST_WARM} each`,
+		);
+		let next = 0;
+		const medians: number[] = [];
+		const movedBytes: number[] = [];
+		for (const [what, spec] of variants) {
+			cachedAs = spec;
+			const meter = new InMemoryTelemetryContext();
+			const metered = withTelemetry(await meter.startSpan({ name: "costs" }, (span) => span), context);
+			const timed = createHost({ store: partsStore, telemetry: meter, onError: console.error });
+			await timed.load([{ name: "bench", facet: partsFacet }], metered);
+			const parts = await timed.get(Parts, {}, metered);
+			const perRow: number[] = [];
+			let moved = 0;
+			for (let round = 0; round < COST_WARM + costRounds; round++) {
+				const workspace = workspaces[next]!;
+				const before = round < COST_WARM ? 0 : bytesMoved(meter);
+				const at = performance.now();
+				await parts.shift({ workspace, by: next++ }, metered);
+				if (round < COST_WARM) continue;
+				perRow.push(((performance.now() - at) * 1000) / batchSize);
+				moved += bytesMoved(meter) - before;
+			}
+			const sorted = [...perRow].sort((a, b) => a - b);
+			medians.push(sorted[Math.floor(sorted.length / 2)]!);
+			movedBytes.push(moved);
+			console.log(`  ${what}: ${summary(perRow)}`);
+			await timed.close(context);
+		}
+		const [none, unordered, ordered] = medians as [number, number, number];
+		// Only the ordered index moves slots: the third variant's.
+		const slotsPerRow = movedBytes[2]! / 8 / (costRounds * batchSize);
+		console.log(
+			`  keeping the cache current (derived: key selection, read-back, the overlay's recording, adoption): ${(unordered - none).toFixed(2)} µs a row`,
+		);
+		const share = ordered - unordered;
+		const perSlot = slotsPerRow === 0 ? "" : `, ${((1000 * share) / slotsPerRow).toFixed(2)} ns a slot moved`;
+		console.log(
+			`  the ordered index's share (derived, amortized over this workload's moves): ${share.toFixed(2)} µs a row; ${slotsPerRow.toFixed(0)} slots moved a row${perSlot}`,
+		);
+	}
+	await partsStore.close(context);
+}
+
+/** The bytes the ordered indexes moved so far, as the meter's `chord.cache.bytes_moved` counts them. */
+function bytesMoved(meter: InMemoryTelemetryContext): number {
+	let bytes = 0;
+	for (const { name, value } of meter.getMetrics()) if (name === "chord.cache.bytes_moved") bytes += value;
+	return bytes;
 }

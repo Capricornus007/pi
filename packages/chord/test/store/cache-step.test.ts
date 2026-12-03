@@ -5,10 +5,12 @@
 // every cached read equals the SQL read of the same key or entry, for rows and for the owner's records (ERNDL-1380: a
 // change its record leaves equal is no change, a record that does not keep an index field's value refuses its commit).
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
 import { add, concat, eq, gt, lt, prefix, replacePrefix } from "../../src/store/expression.ts";
-import { metered, rejection } from "../support.ts";
+import type { TableChanges } from "../../src/store/table-changes.ts";
+import { COUNTS_COMPILES } from "../sqlite/helpers.ts";
+import { compileCountingStore, metered, rejection } from "../support.ts";
 import {
 	cacheWorld,
 	commit,
@@ -161,7 +163,7 @@ describe("bulk writes", () => {
 		);
 		// The update and the metadata: no key selection, no read-back.
 		expect(counts()["chord.store.statements"]).toBe(2);
-		expect(counts()["chord.cache.read_back"]).toBe(0);
+		expect(counts()["chord.cache.read_back"]).toBeUndefined();
 		expect(world.feeds).toEqual([]);
 	});
 });
@@ -329,9 +331,63 @@ describe("cost", () => {
 			{ write: (tx) => tx.updateWhere((row: LinkRefs) => eq(row.workspace, "w1"), { sort: 3 }) },
 			counting,
 		);
-		// The selection, the update, two read-backs, the metadata.
-		expect(counts()["chord.store.statements"]).toBe(3 + 5);
+		// The selection, the update, one read-back of both keys, the metadata.
+		expect(counts()["chord.store.statements"]).toBe(3 + 4);
 		expect(counts()["chord.cache.read_back"]).toBe(3);
+	});
+
+	it("reads 300 changed keys back by one statement", async () => {
+		const rows = Array.from({ length: 300 }, (_, at) => link("w1", `t${at}`, "pi/a/", at));
+		const world = await cacheWorld(rows);
+		const { context: counting, counts } = await metered();
+		await commit(
+			world,
+			{ write: (tx) => tx.updateWhere((row: LinkRefs) => eq(row.workspace, "w1"), { sort: 0 }) },
+			counting,
+		);
+		// The selection, the update, the read-back, the metadata.
+		expect(counts()["chord.store.statements"]).toBe(4);
+		expect(counts()["chord.cache.read_back"]).toBe(300);
+		await expectExact(world);
+	});
+
+	it.skipIf(!COUNTS_COMPILES)("prepares the read-back once, whatever the count of keys", async () => {
+		const rows = Array.from({ length: 300 }, (_, at) => link("w1", `t${at}`, "pi/a/", at));
+		const { store, compiles } = await compileCountingStore();
+		const world = await cacheWorld(rows, SPEC, store);
+		const below = (sort: number, shown: boolean) => (tx: TableChanges) =>
+			tx.updateWhere((row: LinkRefs) => lt(row.sort, sort), { shown });
+		const touch =
+			(...things: string[]) =>
+			(tx: TableChanges) => {
+				for (const thing of things) tx.update({ workspace: "w1", thing }, { shown: false });
+			};
+		await commit(world, { write: below(300, false) });
+		await commit(world, { write: touch("t1") });
+		const compiled = compiles();
+		// Counts of keys no read-back had before, through the same statements: 211, 37, and a keyed commit's two.
+		await commit(world, { write: below(211, true) });
+		await commit(world, { write: below(37, false) });
+		await commit(world, { write: touch("t2", "t3") });
+		expect(compiles()).toBe(compiled);
+		await expectExact(world);
+	});
+
+	it("makes a row key of several columns once per change: a new key's only", async () => {
+		const rows = Array.from({ length: 300 }, (_, at) => link("w1", `t${at}`, "pi/a/", at));
+		const world = await cacheWorld(rows);
+		const lookups = vi.spyOn(world.cache, "keyOfParams");
+		const made = vi.spyOn(world.cache, "keyOfRow");
+		await commit(world, {
+			write: (tx) => {
+				tx.updateWhere((row: LinkRefs) => eq(row.workspace, "w1"), { sort: -1 });
+				tx.put(link("w1", "fresh", "pi/a/"));
+			},
+		});
+		// Each changed key looked up once; the 300 held keys are their own row keys, only the new key is made.
+		expect(lookups).toHaveBeenCalledTimes(301);
+		expect(made.mock.calls.map(([row]) => row.thing)).toEqual(["fresh"]);
+		await expectExact(world);
 	});
 });
 

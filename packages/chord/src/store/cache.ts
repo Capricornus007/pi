@@ -330,7 +330,7 @@ export class TableCache implements CachedTable<CachedRow, object> {
 	readonly #ordered: ReadonlyMap<string, OrderedIndex>;
 	/** The cached columns' physical names: the columns and each `json(...)` one's version. */
 	readonly #physical: readonly string[];
-	/** The read-back of one row by key, in the commit step. */
+	/** The read-back of the rows of a commit's changed keys, bound as one JSON array, in the commit step. */
 	readonly readBack: string;
 	#overlay: Overlay | undefined;
 	readonly #subscriptions = new Set<Subscription>();
@@ -359,7 +359,7 @@ export class TableCache implements CachedTable<CachedRow, object> {
 			...this.columns.map(({ name }) => name),
 			...this.columns.filter(({ type }) => type === "json").map(({ name }) => versionColumn(name)),
 		];
-		this.readBack = sql.getColumns(this.#physical);
+		this.readBack = sql.getManyColumns(this.#physical);
 		const select = `SELECT ${this.#physical.map(quote).join(", ")} FROM ${quote(sql.table)}`;
 		this.#indexes = this.#compileIndexes(spec, select);
 		this.#ordered = this.#compileOrdered(spec, select);
@@ -462,6 +462,16 @@ export class TableCache implements CachedTable<CachedRow, object> {
 		// Key columns are `str` or `int`: their stored values are strings and numbers.
 		if (this.#keyColumns.length === 1) return params[0] as RowKey;
 		return this.#composite((at) => params[at] as string | number);
+	}
+
+	/**
+	 * The row key of a change to `after` (`undefined`: a deletion) whose key's stored values gave `known`
+	 * (`keyOfParams`): for a key of one column the row's own value, interned (the rows' map holds it); for several,
+	 * `known` when its text parts were all held, else made from `after` (a new row's: interned now).
+	 */
+	keyOfChange(known: RowKey | undefined, after: CachedRow | undefined): RowKey {
+		if (after === undefined) return known!;
+		return this.#keyColumns.length === 1 ? this.keyOfRow(after) : (known ?? this.keyOfRow(after));
 	}
 
 	/** The row key of `row`, whose text values are interned. */

@@ -139,11 +139,11 @@ export class CacheRefresh {
 }
 
 /**
- * The changes of `keys` (stored values by identity) to `cache`: each key's final row read back by key in the step's
- * transaction (an absent row a deletion; a mapped cache's record of it), its row before taken from the group's overlay
- * or the adopted rows; a row equal in every cached column (a record in every field) is no change. Each change is
- * recorded in the group's overlay and appended to `changes` as it is made (its row after interned), so a failure
- * midway leaves what it took to be released. Counts the rows read back.
+ * The changes of `keys` (stored values by identity) to `cache`: every key's final row read back by one statement in the
+ * step's transaction, the keys bound as one JSON array (an absent row a deletion; a mapped cache's record of it), its
+ * row before taken from the group's overlay or the adopted rows; a row equal in every cached column (a record in every
+ * field) is no change. Each change is recorded in the group's overlay and appended to `changes` as it is made (its
+ * row after interned), so a failure midway leaves what it took to be released. Counts the keys read back.
  */
 async function readBack(
 	cache: TableCache,
@@ -152,17 +152,31 @@ async function readBack(
 	changes: CacheChange[],
 	context: Context,
 ): Promise<void> {
-	const { filings } = cache;
+	// A cached table the commit wrote without changing a cached key (an update of no cached column, a bulk write
+	// matching no row) reads nothing.
+	if (keys.size === 0) return;
+	// A key's identity is its values' JSON in key order (`EncodedKey.id`): the identities joined are the bound array.
+	let list = "";
+	for (const id of keys.keys()) list += list === "" ? id : `,${id}`;
+	const rows = await step.all<{ readonly "~at": number; readonly [column: string]: SqliteValue }>(
+		cache.readBack,
+		`[${list}]`,
+	);
+	// Each row at its key's place in the array; a key with no row (deleted) stays absent.
+	const stored: ({ readonly [column: string]: SqliteValue } | undefined)[] = new Array(keys.size);
+	for (const row of rows) stored[row["~at"]] = row;
 	const group = cache.overlayAt(step.executor);
+	const { filings } = cache;
+	let at = 0;
 	for (const params of keys.values()) {
-		const stored = await step.get<{ readonly [column: string]: SqliteValue }>(cache.readBack, ...params);
+		const found = stored[at++];
 		const known = cache.keyOfParams(params);
 		const pending = known === undefined ? undefined : group?.row(known);
 		const before = pending !== undefined ? pending.row : known === undefined ? undefined : cache.adopted(known);
-		const after = stored === undefined ? undefined : cache.recordOf(stored, context);
+		const after = found === undefined ? undefined : cache.recordOf(found, context);
 		if (after === undefined ? before === undefined : before !== undefined && cache.same(before, after)) continue;
 		if (after !== undefined) cache.intern(after);
-		const change: CacheChange = { key: after === undefined ? known! : cache.keyOfRow(after), before, after };
+		const change: CacheChange = { key: cache.keyOfChange(known, after), before, after };
 		changes.push(change);
 		cache.overlayFor(step.executor).record(change, filings);
 	}
