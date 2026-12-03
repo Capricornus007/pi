@@ -3,7 +3,7 @@
 // read keyed members mapped per key, and are refused a member the provider refuses.
 
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { type Context, BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
+import { type Context, BACKGROUND_CONTEXT as context, withCancel } from "../../src/context/index.ts";
 import {
 	arr,
 	type EventSource,
@@ -13,11 +13,12 @@ import {
 	keyed,
 	local,
 	method,
+	nul,
 	obj,
 	remote,
 	str,
 } from "../../src/contracts/index.ts";
-import { defineState } from "../../src/documents/index.ts";
+import { defineDocument } from "../../src/documents/index.ts";
 import { AdaptedMembers } from "../../src/host/adapted.ts";
 import { EventNode } from "../../src/host/events.ts";
 import { allow, createHost, defineFacet, type FacetHost, type Host, type HostError } from "../../src/host/index.ts";
@@ -58,13 +59,13 @@ const NotesV2 = evolve(NotesV1, (e) =>
 		.keyed("notes", obj({ title: str(), body: str() })),
 );
 
-const Items = defineState("items", {
+const Items = defineDocument("items", {
 	schema: obj({ items: arr(obj({ text: str(), tag: str() })) }),
 	version: 1,
 	initial: () => ({ items: [] }),
 });
 
-const Notes = defineState("notes", {
+const Notes = defineDocument("notes", {
 	schema: obj({ title: str(), body: str() }),
 	version: 1,
 	initial: () => ({ title: "", body: "" }),
@@ -77,8 +78,8 @@ function serveV2(h: FacetHost, refuse = false): void {
 	h.serve(
 		NotesV2,
 		(_, self) => {
-			const items = self.state(Items);
-			const notes = self.state(Notes);
+			const items = self.document(Items);
+			const notes = self.document(Notes);
 			return {
 				items: self.derive([items], ([value]) => value.items),
 				notes,
@@ -396,7 +397,7 @@ describe("reload: keyed members of an older version follow the provider (fix rou
 	it("updates an open old-version watch when only its mapping changes", async () => {
 		const V1 = local("astra.keyed", { version: 1, params: {}, members: { rows: keyed(int()), set: method(int()) } });
 		const V2 = evolve(V1, (e) => e.keyed("rows", obj({ n: int() })));
-		const Rows = defineState("rows", {
+		const Rows = defineDocument("rows", {
 			version: 1,
 			schema: obj({ n: int() }),
 			initial: () => ({ n: 0 }),
@@ -407,7 +408,7 @@ describe("reload: keyed members of an older version follow the provider (fix rou
 				h.serve(
 					V2,
 					(_, self) => {
-						const rows = self.state(Rows);
+						const rows = self.document(Rows);
 						return {
 							rows,
 							set: async (n, ctx) => {
@@ -452,7 +453,7 @@ describe("reload: keyed members of an older version follow the provider (fix rou
 		});
 		const V2 = evolve(V1, (e) => e.keyed("entries", obj({ n: int() })));
 		const V3 = evolve(V2, (e) => e.keyed("entries", obj({ n: int() })));
-		const Doc = defineState("entries", {
+		const Doc = defineDocument("entries", {
 			version: 1,
 			schema: obj({ n: int() }),
 			keyed: true,
@@ -475,7 +476,7 @@ describe("reload: keyed members of an older version follow the provider (fix rou
 							h.serve(
 								V2,
 								(_, self) => {
-									const entries = self.state(Doc);
+									const entries = self.document(Doc);
 									return {
 										entries,
 										set: async (n: number, ctx: Context) => {
@@ -511,7 +512,7 @@ describe("reload: keyed members of an older version follow the provider (fix rou
 							h.serve(
 								V3,
 								(_, self) => {
-									const entries = self.state(Doc);
+									const entries = self.document(Doc);
 									return {
 										entries,
 										set: async (n: number, ctx: Context) => {
@@ -582,7 +583,12 @@ describe("reload: keyed members unchanged at a consumer's version follow a later
 	const RowsV2 = evolve(RowsV1, (e) => e.addState("extra", int()));
 	/** v3 changes `rows` (same shape): v1 and v2 consumers read it mapped. */
 	const RowsV3 = evolve(RowsV2, (e) => e.keyed("rows", obj({ n: int() })));
-	const Rows = defineState("rows", { version: 1, schema: obj({ n: int() }), initial: () => ({ n: 0 }), keyed: true });
+	const Rows = defineDocument("rows", {
+		version: 1,
+		schema: obj({ n: int() }),
+		initial: () => ({ n: 0 }),
+		keyed: true,
+	});
 	const View = local("app.rows.view", { version: 1, params: {}, members: { n: int() } });
 	const ten = (value: { readonly n: number }) => ({ n: value.n * 10 });
 
@@ -592,7 +598,7 @@ describe("reload: keyed members unchanged at a consumer's version follow a later
 			h.serve(
 				contract as typeof RowsV3,
 				(_, self) => {
-					const docs = self.state(Rows);
+					const docs = self.document(Rows);
 					const set = async (n: number, ctx: Context) => {
 						await docs.change(
 							"k",
@@ -675,7 +681,12 @@ describe("reload: keyed sources of an older version through a removal (fix round
 		members: { rows: keyed(int()), set: method(int()) },
 	});
 	const V2 = evolve(V1, (e) => e.keyed("rows", obj({ n: int() })));
-	const Rows = defineState("rows", { version: 1, schema: obj({ n: int() }), initial: () => ({ n: 0 }), keyed: true });
+	const Rows = defineDocument("rows", {
+		version: 1,
+		schema: obj({ n: int() }),
+		initial: () => ({ n: 0 }),
+		keyed: true,
+	});
 	const View = local("app.keyed.removal.view", { version: 1, params: {}, members: { n: int() } });
 	const keyMappings = instancesOf(AdaptedMembers, "key");
 
@@ -685,7 +696,7 @@ describe("reload: keyed sources of an older version through a removal (fix round
 			h.serve(
 				V2,
 				(_, self) => {
-					const docs = self.state(Rows);
+					const docs = self.document(Rows);
 					const set = async (n: number, ctx: Context) => {
 						await docs.change(
 							"a",
@@ -933,7 +944,12 @@ describe("reload: references keep their last values through a removal, a refusal
 		members: { rows: keyed(int()), set: method(int()) },
 	});
 	const V2 = evolve(V1, (e) => e.keyed("rows", obj({ n: int() })));
-	const Rows = defineState("rows", { version: 1, schema: obj({ n: int() }), initial: () => ({ n: 0 }), keyed: true });
+	const Rows = defineDocument("rows", {
+		version: 1,
+		schema: obj({ n: int() }),
+		initial: () => ({ n: 0 }),
+		keyed: true,
+	});
 	const keyMappings = instancesOf(AdaptedMembers, "key");
 
 	/** Serves `V2`, `set` writing row "a"; mapping v1's rows times `factor`, or refusing v1 without one. */
@@ -942,7 +958,7 @@ describe("reload: references keep their last values through a removal, a refusal
 			h.serve(
 				V2,
 				(_, self) => {
-					const docs = self.state(Rows);
+					const docs = self.document(Rows);
 					const set = async (n: number, ctx: Context) => {
 						await docs.change(
 							"a",
@@ -1141,7 +1157,7 @@ describe("reload: stopping a keyed watch drops its pin and last value while its 
 			members: { rows: keyed(obj({ n: int() })), extra: int(), set: method(int()) },
 		});
 		const K2 = evolve(K1, (e) => e.state("extra", int()));
-		const Doc = defineState("rows", {
+		const Doc = defineDocument("rows", {
 			version: 1,
 			schema: obj({ n: int() }),
 			initial: () => ({ n: 1 }),
@@ -1151,7 +1167,7 @@ describe("reload: stopping a keyed watch drops its pin and last value while its 
 			h.serve(
 				K2,
 				(_, self) => {
-					const rows = self.state(Doc);
+					const rows = self.document(Doc);
 					const set = async (n: number, ctx: Context) => {
 						await rows.change(
 							"k",
@@ -1430,12 +1446,12 @@ describe("an instance's mapping detaches only what it made (final review)", () =
 	it("keeps an unchanged member, the instance's own derive, when the last older reference leaves (Astra)", async () => {
 		const D1 = local("app.shared-derive", { version: 1, params: {}, members: { n: int(), set: method(int()) } });
 		const D2 = evolve(D1, (e) => e.addState("extra", int()));
-		const Counter = defineState("counter", { version: 1, schema: obj({ n: int() }), initial: () => ({ n: 1 }) });
+		const Counter = defineDocument("counter", { version: 1, schema: obj({ n: int() }), initial: () => ({ n: 1 }) });
 		const facet = defineFacet((h) =>
 			h.serve(
 				D2,
 				(_, self) => {
-					const counter = self.state(Counter);
+					const counter = self.document(Counter);
 					const set = async (n: number, ctx: Context) => {
 						await counter.change((draft) => {
 							draft.n = n;
@@ -1471,7 +1487,7 @@ describe("keyed mappings per member (final review)", () => {
 			members: { first: keyed(int()), second: keyed(int()), set: method(int()) },
 		});
 		const K2 = evolve(K1, (e) => e.keyed("first", obj({ n: int() })).keyed("second", obj({ n: int() })));
-		const Rows = defineState("rows", {
+		const Rows = defineDocument("rows", {
 			version: 1,
 			schema: obj({ n: int() }),
 			initial: () => ({ n: 0 }),
@@ -1481,7 +1497,7 @@ describe("keyed mappings per member (final review)", () => {
 			h.serve(
 				K2,
 				(_, self) => {
-					const rows = self.state(Rows);
+					const rows = self.document(Rows);
 					const set = async (n: number, ctx: Context) => {
 						await rows.change(
 							"a",
@@ -1767,6 +1783,60 @@ describe("an older consumer of given members not granted (review round 1, Astra 
 		await host.close(context);
 	});
 
+	it("reaches a given method's replacement and a given state member's mapping, removed since, when granted their tick", async () => {
+		const asked: string[] = [];
+		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		const facet = defineFacet((h) =>
+			h.serve(BoardV2, () => ({ title: constant("board"), history: () => constant([]), add: async () => 1 }), {
+				admit: () => constant(allow({ granted: ["edit"] })),
+				accepts: {
+					1: {
+						state: { history: (current) => current.map(({ text }) => text), notes: () => ["kept"] },
+						methods: {
+							add: { call: async () => 0 },
+							clear: {
+								call: async () => {
+									asked.push("clear");
+									return null;
+								},
+							},
+						},
+					},
+				},
+			}),
+		);
+		await host.load([{ name: "@test/board", facet }], context);
+		const old = await host.get(BoardV1, {}, context);
+		expect([...old.granted].sort()).toEqual(["add", "clear", "edit", "history", "notes"]);
+		expect(await old.clear!(context)).toBeNull();
+		expect(old.notes!.value).toEqual(["kept"]);
+		expect(asked).toEqual(["clear"]);
+		await host.close(context);
+	});
+
+	it("keeps a granted given state member removed since as a last value, read or not, once its type is removed", async () => {
+		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		const serving = defineFacet((h) =>
+			h.serve(BoardV2, () => ({ title: constant("board"), history: () => constant([]), add: async () => 1 }), {
+				admit: () => constant(allow({ granted: ["edit"] })),
+				accepts: {
+					1: {
+						state: { history: (current) => current.map(({ text }) => text), notes: () => ["kept"] },
+						methods: { add: { call: async () => 0 }, clear: { call: async () => null } },
+					},
+				},
+			}),
+		);
+		await host.load([{ name: "@test/board", facet: serving }], context);
+		const old = await host.get(BoardV1, {}, context);
+		const notes = old.notes!;
+		await host.reload([{ name: "@test/board", facet: defineFacet(() => {}) }], context);
+		await flushed();
+		expect(old.state.value).toMatchObject({ kind: "failed", cause: { kind: "waiting" } });
+		expect(notes.value).toEqual(["kept"]);
+		await host.close(context);
+	});
+
 	it("a state member not granted, changed or removed since, is refused, never mapped", async () => {
 		const { host, asked } = await board();
 		const old = host.hold(BoardV1, {}, context);
@@ -1896,6 +1966,102 @@ describe("a replacement of a removed method gets the object's current members (E
 		await host.close(context);
 	});
 
+	it("keeps no members for a provider without a replacement: its factory's object goes while its object lives (GC)", async () => {
+		const made: WeakRef<object>[] = [];
+		const V2 = evolve(MachineV1, (e) => e.args("exec", obj({ command: str(), cwd: str() })));
+		const host = createHost({ onError: () => {} });
+		const facet = defineFacet((h) =>
+			h.serve(
+				V2,
+				({ id }) => {
+					const members = {
+						name: constant(id),
+						exec: async ({ command, cwd }: { command: string; cwd: string }) => `${id} ${cwd}$ ${command}`,
+						whoami: async () => id,
+					};
+					made.push(new WeakRef(members));
+					return members;
+				},
+				{ accepts: { 1: { methods: { exec: { args: (old) => ({ ...old, cwd: "~" }) } } } } },
+			),
+		);
+		await host.load([{ name: "@test/machines", facet }], context);
+		const a = await host.get(MachineV1, { id: "a" }, context);
+		expect(await a.exec({ command: "ls" }, context)).toBe("a ~$ ls");
+		expect(made).toHaveLength(1);
+		// Also through `whoami`, a method without arguments: its wrapper keeps nothing of the object either.
+		await expectCollected(...made);
+		expect(await a.whoami(context)).toBe("a");
+		await host.close(context);
+	});
+
+	it("passes its call's context on: the current method runs with the handler's", async () => {
+		const ClockV1 = local("app.clock", { version: 1, params: {}, members: { legacy: method(str(), str()) } });
+		const ClockV2 = evolve(ClockV1, (e) => e.removeMethod("legacy").addMethod("now", nul(), str()));
+		const host = createHost({ onError: () => {} });
+		const facet = defineFacet((h) =>
+			h.serve(ClockV2, () => ({ now: async (ctx) => ctx.trace("now", {}, async () => "ok") }), {
+				accepts: {
+					1: {
+						methods: {
+							legacy: {
+								call: (mode, ctx, current) => {
+									if (mode === "direct") return current.now(ctx);
+									// Never called: a context of its own would lack the handler's `trace`.
+									// Brought in by ERNDL-1374. The `@ts-expect-error` on the line below is
+									// removed until ERNDL-1389's typing lands: `current`'s methods do not yet
+									// take the call's own context in this tree, so the directive is unused.
+									// NOTE: this branch is never executed, so the missing runtime behaviour is
+									// not covered here either way.
+									return current.now(withCancel(ctx).context);
+								},
+							},
+						},
+					},
+				},
+			}),
+		);
+		await host.load([{ name: "@test/clock", facet }], context);
+		const old = await host.get(ClockV1, {}, context);
+		expect(await old.legacy("direct", context)).toBe("ok");
+		await host.close(context);
+	});
+
+	it("sees a given member it was not granted as absent, also one named like Object.prototype's", async () => {
+		const TagV1 = remote("app.tag", {
+			version: 1,
+			params: {},
+			hostAddress: () => Server(),
+			methods: { label: method(undefined, str()) },
+		});
+		const TagV2 = evolve(TagV1, (e) =>
+			e
+				.removeMethod("label")
+				.addMethod("toString", nul(), str())
+				.addTick("format", { gives: ["toString"] }),
+		);
+		const host = createHost({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		const facet = defineFacet((h) =>
+			h.serve(TagV2, () => ({ toString: async () => "tag" }), {
+				admit: () => constant(allow({})),
+				accepts: {
+					1: {
+						methods: {
+							label: {
+								call: async (_args, ctx, current) =>
+									current.toString === undefined ? "absent" : current.toString(ctx),
+							},
+						},
+					},
+				},
+			}),
+		);
+		await host.load([{ name: "@test/tag", facet }], context);
+		const old = await host.get(TagV1, {}, context);
+		expect(await old.label(context)).toBe("absent");
+		await host.close(context);
+	});
+
 	/** v1's plain `exec`; v2 replaces it with `run`, which its tick `use` gives. */
 	const DeviceV1 = remote("app.device", {
 		version: 1,
@@ -1953,5 +2119,87 @@ describe("a replacement of a removed method gets the object's current members (E
 			await client.close(context);
 			await server.close(context);
 		}
+	});
+
+	/** v1's `exec` given by the tick `use`; v2 replaces it with `run`, which `use` gives instead. */
+	const GivenDeviceV1 = remote("app.given-device", {
+		version: 1,
+		params: {},
+		hostAddress: () => Server(),
+		state: {},
+		methods: { exec: method(obj({ command: str() }), str()) },
+		ticks: { use: { gives: ["exec"] } },
+	});
+	const GivenDeviceV2 = evolve(GivenDeviceV1, (e) =>
+		e
+			.removeMethod("exec")
+			.addMethod("run", obj({ command: str(), cwd: str() }), str())
+			.changeTick("use", { gives: ["run"] }),
+	);
+
+	/** Serves `GivenDeviceV2` granting `use` to the owner only; v1's `exec` served through `run`, which `use` gives too. */
+	function serveGivenDevice(h: FacetHost<TestPrincipal>, asked: string[]): void {
+		h.serve(GivenDeviceV2, () => ({ run: async ({ command, cwd }) => `${cwd}$ ${command}` }), {
+			admit: (_params, principal) => constant(principal.kind === "owner" ? allow({ granted: ["use"] }) : allow({})),
+			accepts: {
+				1: {
+					methods: {
+						exec: {
+							call: async ({ command }, ctx, current) => {
+								asked.push(command);
+								// A caller granted `exec` was granted `use`, which gives `run`.
+								return current.run!({ command, cwd: "~" }, ctx);
+							},
+						},
+					},
+				},
+			},
+		});
+	}
+
+	it("runs a removed given method's replacement for a caller granted it; one not granted is refused before it runs", async () => {
+		const asked: string[] = [];
+		const host = createHost<TestPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		await host.load(
+			[{ name: "@test/given-device", facet: defineFacet<TestPrincipal>((h) => serveGivenDevice(h, asked)) }],
+			context,
+		);
+		const owner = await host.root(
+			async (ctx) => {
+				const device = await ctx.get(GivenDeviceV1, {});
+				expect([...device.granted].sort()).toEqual(["exec", "use"]);
+				return device.exec!({ command: "ls" }, ctx);
+			},
+			context,
+			{ principal: { kind: "owner" } },
+		);
+		expect(owner).toBe("~$ ls");
+		// Taken before the reference was live: every given member is there until then.
+		const server = host.hold(GivenDeviceV1, {}, context);
+		const exec = server.exec!;
+		await waitLive(server);
+		expect(server.exec).toBeUndefined();
+		expect(await rejection(exec({ command: "rm" }, context))).toMatchObject({ code: "forbidden" });
+		expect(asked).toEqual(["ls"]);
+		await host.close(context);
+	});
+
+	it("does the same for a holder over a link: the provider grants it and runs the replacement", async () => {
+		const asked: string[] = [];
+		const owner = await linked((h) => serveGivenDevice(h, asked), { child: { kind: "owner" } });
+		const granted = await owner.client.get(GivenDeviceV1, {}, context);
+		expect([...granted.granted].sort()).toEqual(["exec", "use"]);
+		expect(await granted.exec!({ command: "ls" }, context)).toBe("~$ ls");
+		await owner.client.close(context);
+		await owner.server.close(context);
+		const guest = await linked((h) => serveGivenDevice(h, asked), { child: { kind: "guest", session: "S1" } });
+		const held = guest.client.hold(GivenDeviceV1, {}, context);
+		const exec = held.exec!;
+		await waitLive(held);
+		expect(held.exec).toBeUndefined();
+		expect(await rejection(exec({ command: "rm" }, context))).toMatchObject({ code: "forbidden" });
+		expect(asked).toEqual(["ls"]);
+		await guest.client.close(context);
+		await guest.server.close(context);
 	});
 });
