@@ -633,6 +633,26 @@ Left by the first part itself:
   outbox (decision "The outbox is optional, internal and versioned") starts its sync from an archive.
 - Snapshot reads for large exports on a second SQLite connection (S4), if exports get large.
 
+### 上游 ERNDL-1381/1389/1395/1390/1399/1411/1406：本倉庫尚未移植（缺鏈上前置）
+
+逐 spec 同步時實測無法獨立移植（隔離副本套上後 `tsc --noEmit` 不是 0 錯誤，且錯誤指回本批以外的模組）。
+記在這裡免得下一個人重工：
+
+- **鏈的入口已落地**：ERNDL-1374（`defineState` → `defineDocument`、`self.state` → `self.document`）
+  已同步，因此「缺 `DocumentDefinition`」這一前提已補上；下一批從 **ERNDL-1381** 試起。
+  `packages/durable` 先前被擋的兩筆（`21b2e786ce` / `1dfb0e6804`）也隨之解除，可回來重試。
+- **ERNDL-1381**（ordered source over owner's values）：還要 `store/cache.ts` 的
+  `ExactlyTheSchema` / `MappedSpec` / `MappedTableOf`，與 `OrderedValueAttach` 的宣告面。實測 515 個錯。
+- **ERNDL-1389**（`self.subscribeCommit`）：要 1381 的 `OrderedValueAttach`。實測 514 個錯。
+- **ERNDL-1395**（`CachedRead.rows()`）：要 1389 的 `subscribeCommit`。實測 81 個錯。
+- **ERNDL-1390**（a cache keeps only the rows its `where` holds）：要 `store/cache-commit.ts` 與
+  `TableSql.getManyColumns`。實測 81 個錯。
+- **ERNDL-1399 / 1411 / 1406**：與上面同族且互相咬；1399 另需 ERNDL-1389 的型別約束
+  （`test/host/adapted.test.ts` 的 `@ts-expect-error` 在那之前是 unused）。
+
+原則見 `docs/upstream-sync.md` 的「降級方案」：不為求 tsc 過而改壞語意，也不把多個 ticket 打成一串硬湊；
+缺的前置寫明，等前置落地後回頭重試。
+
 ### Outside the slices
 
 - The playground's runtime tests fail on a stale `node_modules` copy of chord 1.3.0; relink with
