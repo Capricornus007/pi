@@ -139,6 +139,20 @@ git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
 也會誤報「resolves to 舊版」。遇到時先 `df -h /tmp`，清乾淨再重做副本；判定以**原倉**
 的 `npm run check` 為準，因為原倉的 `node_modules` 是完整的。
 
+## 套用完一批，掃一次空檔
+
+把上游 commit 的檔逐個 `git show <sha>:<path> > <path>` 寫進工作樹時，若那個檔在該 commit **已被刪除**，
+`git show` 會失敗，而 `> <path>` 已經把檔開成 0 位元組。首版不會報錯，只會在該 app 的測試裡以奇怪方式爆
+（p4 的 `test/headers.test.ts` 就是這樣抓到 10 個空殼：它斷言每個原始檔開頭都有註解）。
+
+批次套用完、跑 check 之前，先掃一次：
+
+```bash
+find <批次的根目錄> -name '*.ts' -o -name '*.tsx' | xargs -I{} sh -c '[ -s "{}" ] || echo "EMPTY {}"'
+```
+
+或更快：`find <根> -size 0 -name '*.ts*'`。另外，**跑該 app 自己的測試**往往比根目錄的 check 更早抓到這類問題。
+
 ## 降級方案（已預先授權）
 
 某些上游 ticket 需要**尚未移植的上游狀態**才能成立。硬搬會產生兩種壞結果：為了讓 tsc 過而改壞語意，
