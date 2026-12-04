@@ -164,7 +164,12 @@ export class TaskRegistry {
 	}
 
 	list(): TaskRecord[] {
-		return [...this.tasks.values()].sort((a, b) => b.startedAt - a.startedAt);
+		// `startedAt` is a millisecond clock, so two tasks registered inside one millisecond carry the same stamp and
+		// their order would be arbitrary. The map's insertion order breaks the tie: the later registration is the newer
+		// task, so it comes first, as it would with any real gap between the stamps.
+		const records = [...this.tasks.values()];
+		const order = new Map(records.map((record, at) => [record.id, at]));
+		return records.sort((a, b) => b.startedAt - a.startedAt || order.get(a.id)! - order.get(b.id)!);
 	}
 
 	get(id: string): TaskRecord | undefined {
