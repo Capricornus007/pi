@@ -150,8 +150,18 @@ p4 已完成 ERNDL-1346（interfaces，35 commit / 134 檔，`1568c3545b`）。�
   上游另有 chrome / environments / layout / providers 四個）。實測：套用後 p4 tsc 116 個錯。
   → 等 chrome 與 layout 兩個 plugin 落地後再回頭。
 
-- **ERNDL-1252**（code mode in the harness: kind tools behind it, scripts in worker threads，含相依的
-  `3e2a17a737` / `53059a23d6` / `101114873e`）待試，它是下一個候選。
+- **ERNDL-1252**（code mode in the harness: kind tools behind it，14 commit）：它的
+  `src/api/v1/testing.ts` 需要 `idle-plugins-view.ts` / `plugin-failures.ts` /
+  `api/v1/browser.ts` / `api/v1/open-page.ts`，而這四個分別由 ERNDL-1312 與 ERNDL-1311 建立。
+- **ERNDL-1311 + ERNDL-1312**（48 / 13 commit，合併試 61 commit）：都需要 `plugins/chrome` 與
+  `plugins/layout`；單獨試 ERNDL-1311 仍有 181 個錯，根因同樣是 chrome 的 frame.tsx 等著
+  breadcrumb / corner-button / hold-boundary 等自己 ticket 內的檔案（套用順序捲進去 1271 的檔）。
+- **ERNDL-1271**（chrome plugin 本身，85 commit）：實測 260 個錯，且錯誤是 `"home"` 沒有重疊、
+  `setHome` 不存在——它還要更後面 ticket 的 home views。
+
+**結論：ERNDL-1252 / 1311 / 1312 / 1391 / 1271 是一條朝上的相依鏈，全部卡在 `plugins/chrome`
+與 `plugins/layout` 這兩個本倉庫沒有的 plugin；而 chrome 自己又等著 home views（ERNDL-1379 之後）。**
+整條鏈要嘛一次吞掉 85+ 筆，要嘛等它們的先備齊。依降級方案記此，換真正自治的批。
 
 **順序陷阱（記住）**：ERNDL-1346 的 commit 會把 `plugins/things/jobs.ts` 覆寫回 `defineState`，
 所以 ERNDL-1374 的 p4 部分（defineDocument 改名）必須**疊在 1346 之後**套。反過説，
