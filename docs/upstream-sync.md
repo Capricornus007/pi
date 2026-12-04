@@ -139,6 +139,24 @@ git commit -m "sync(upstream): <範圍> (earendil-works/pi <sha>)"
 也會誤報「resolves to 舊版」。遇到時先 `df -h /tmp`，清乾淨再重做副本；判定以**原倉**
 的 `npm run check` 為準，因為原倉的 `node_modules` 是完整的。
 
+## apps/p4 的跟進狀態與受阻項
+
+p4 已完成 ERNDL-1346（interfaces，35 commit / 134 檔，`1568c3545b`）。其餘受阻的：
+
+- **ERNDL-1391**（the page shares React DOM / Marked / Elanor's Base UI parts with web facets，9 commit）：
+  它的 `src/api/v1/web.ts` import `plugins/chrome/contract.web.ts` 與
+  `plugins/layout/contract.web.ts`，還要 `plugins/things/contract.web.ts` 的 `AddThing` / `AppEntry` 等
+  新匯出。前兩個 plugin **本倉庫沒有**（我方 p4 只有 control / harness / notes / runner / sign-in / things 六個，
+  上游另有 chrome / environments / layout / providers 四個）。實測：套用後 p4 tsc 116 個錯。
+  → 等 chrome 與 layout 兩個 plugin 落地後再回頭。
+
+- **ERNDL-1252**（code mode in the harness: kind tools behind it, scripts in worker threads，含相依的
+  `3e2a17a737` / `53059a23d6` / `101114873e`）待試，它是下一個候選。
+
+**順序陷阱（記住）**：ERNDL-1346 的 commit 會把 `plugins/things/jobs.ts` 覆寫回 `defineState`，
+所以 ERNDL-1374 的 p4 部分（defineDocument 改名）必須**疊在 1346 之後**套。反過説，
+任何會碰到 jobs.ts 的 p4 批次都要確認這一層還在。
+
 ## 套用完一批，掃一次空檔
 
 把上游 commit 的檔逐個 `git show <sha>:<path> > <path>` 寫進工作樹時，若那個檔在該 commit **已被刪除**，
