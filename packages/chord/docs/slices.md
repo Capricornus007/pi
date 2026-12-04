@@ -277,6 +277,16 @@ slice spec's section citations are for orientation, not a reading limit (owner, 
   `host/adapted.ts`, a reference's last values in `host/reference.ts`); tests in `test/host/adapted.test.ts` (the
   describe "a replacement of a removed method gets the object's current members"), `test/contracts/accepts.test.ts`,
   `contract.test.ts`, `test/data/args.test.ts`, `test/remote/remote-object.test.ts`; example 89.
+- **A list read whole** (built 2026-12-02, no slice of its own; ERNDL-1411): `self.list(name, source)` without options
+  over a named query or an ordered member, `WholeList<T>` (`host/attempt.ts`, exported by `host/index.ts`); its pages
+  `WindowPages` (`store/window.ts`: a whole window's first run reads every row and sets no end, `runWindow`,
+  `loadBehind`), made by `pagesOf` (`host/read-declarations.ts`, also in `host/staging.ts`), carried by
+  `ListLifecycle.pages` (`host/list-lifecycle.ts`), `ListWindow` and `OrderedWindow` (`pageRows`: every row of the
+  source); its object keeps no end for it from its declaration (the `ListLifecycle` constructor, `keptFor`, `keep`): it
+  opens whole, a paged successor a first page; tests in `test/host/ordered-list.test.ts` and `list.test.ts` (the
+  describes "a whole list ..."), `ordered-window.test.ts`, `read-declarations.test.ts`, `staging.test.ts`,
+  `attempt.test.ts`, `test/store/window.test.ts`; `test/bench/ordered-list.ts`'s modes `whole` and `whole-sql`; example
+  99.
 
 ## The slices
 
@@ -370,6 +380,7 @@ pattern, no code. Decided cuts are noted where they apply.
 | 9 | `persist`, `checkpointWhen` (required for persisted documents), persisted only in local empty-params objects (P3), eviction | 6a |
 | 9 | keyed watches (`handle.watch(key, ctx)`), `handle.at(key)`, retirement as a flag (decision "One retirement mechanism") | 6a |
 | 9 | versions, `migrate`, schema fingerprints on records | 6a (in-memory migrate on reload: 7b) |
+| 9 | `schemaFingerprint(schema, name)`: a schema's normal-form fingerprint, exported for an app's own stored shapes | ERNDL-1379 |
 | 9 | ~~facet documents, a served object's transaction spanning its facet's documents~~ (removed: C16 accepted, owner, 2026-10-26) | 1, removed in 6a |
 | 9 | rules across owners, reconciling routines | doc (5) |
 | 10 | the store: backends, tables, query runner, writes, commit queue, outbox, migrations, export/import | 6a |

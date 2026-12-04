@@ -1430,8 +1430,10 @@ validation and copies the v2 kernel added around Delta.
   the next code point after its last (portable); `substr` offsets count code points; a SQLite file must use the UTF-8
   encoding (checked at open). The guide states the rule: store order differs from JS `sort()` only for U+E000-U+FFFF
   against characters above U+FFFF; sort store text with `compareText`, page with the store's cursors, use `prefix()`,
-  cut strings with `[...s].slice()` or `toWellFormed()`. Durable's strings in `StoreStorage` (`requestId`, kinds) keep
-  Durable's JSON encoding in indexed columns, so Durable stays lossless. Rejected: CESU-8 in `TEXT` (a read path of
+  cut strings with `[...s].slice()` or `toWellFormed()`. Durable's strings in `StoreStorage` (request IDs, kinds, document keys) are
+  plain text too (**superseded in part**, 2026-12-01, PR #12682; until then they kept Durable's JSON encoding): Durable
+  replaces a document key's lone surrogates where the key comes in, and refuses NUL, an empty request ID or key, and a
+  kind or request ID that is not well-formed. Rejected: CESU-8 in `TEXT` (a read path of
   special cases on best-effort SQLite behaviour; Postgres refuses it), CESU-8 in a BLOB, keeping W8.
 - **Slice 6 is split (owner, 2026-10-26):** 6a, the store with Chord's persisted documents and tables (backends,
   tables, query runner, writes, commit queue, outbox, documents engine, index definitions, migrations, export and
@@ -1653,8 +1655,8 @@ validation and copies the v2 kernel added around Delta.
   `defineTable`s, writes them with `put` (Durable replaces complete records), and reads them with the store's queries;
   the outbox, export, import, the applier and later `evolveTable` versions handle them as every table. The partial
   head index becomes a table `entry_heads` (one row per entry with a head; build, 2026-10-27, faster than an index on
-  `(conversation_id, has_head, id)`); indexed strings that must stay lossless keep
-  Durable's JSON encoding.
+  `(conversation_id, has_head, id)`); indexed strings are plain text (**superseded in
+  part**, 2026-12-01, PR #12682: they kept Durable's JSON encoding until then).
 - **Slice 6b D3: one id counter per store (owner, 2026-10-27: "a"):** the store's counter (`next_document_id`, renamed
   `next_id`; the archive manifest's `nextDocumentId` becomes `nextId`) numbers every id in the store: Durable's
   `mintId` (conversations, entries, tasks, submissions, documents) takes from it in memory, explicit ids in Durable's
@@ -4765,3 +4767,27 @@ Everything else from earlier lists is decided (see the entries above and `packag
   callback's return type admits no promise, and a promise from untyped code refuses the commit `invalid/args`.
 - **The feed after every cache adopted:** a commit changing two cached tables adopts both, then tells both, inside its
   batch: a subscriber reading the other table sees the commit whole.
+
+## A list read whole (ERNDL-1411, 2026-12-02; the main session's decision for the owner)
+
+- **The problem:** a screen that shows every row (a tree's level, a notebook's notes, a picker filtered on the page)
+  is a list with no end, a state every window already has ("all rows while it has none"), but the declaration could
+  only say it as a number, `{ first: Number.MAX_SAFE_INTEGER }`: a page size meaning "no page", and for a SQL window
+  page arithmetic past the safe integers.
+- **Taken: `self.list(name, source)` without options reads the whole list**, returning `WholeList<T>`, `{ value }`.
+  The member stays `listOf(Row)`, every list rule stays. Rejected: the number behind a named constant (a number
+  standing in for a rule); a new member form or reader (a followed array over the source: a second mechanism with its
+  own demand, failure and restart rules for the same rows).
+- **SQL named queries take it.** Its first run reads every matching row; a commit follows its written rows by key and
+  a bulk write runs it whole, as for any window. That is the cost of a paged list after `more` loaded every row, a
+  state allowed already; its memory (every row stored, keyed and decoded) is stated in design §11. Rejected: refusing
+  it over SQL (one API split by source for no saving: a huge `first` gives the same window).
+- **No `more`.** The handle has none, so nothing can ask a page of a list that has nothing behind it. Rejected: a
+  `ListHandle<T>` whose `more` resolves at once (a method that never does anything).
+- **No kept end, both ways.** A whole list always opens whole (an end kept by paged code before it would cut it), and
+  its object keeps no end for it from its declaration (also when it never shows a value: never followed, a failed first
+  read), so a paged successor opens a first page. Rejected: keeping "no end", which a paged successor would open
+  through, showing every row with a page size asked for; forgetting a paged end only once the whole list shows a value
+  (one that never does left that end to the next paged successor).
+- **Live queries keep their required `first`:** a live query runs again whole on every commit that can change it, and
+  the bound is what keeps that cheap.
