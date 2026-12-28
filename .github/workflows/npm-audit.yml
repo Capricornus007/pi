@@ -32,4 +32,6 @@ jobs:
         run: node scripts/npm-audit.mjs
 
       - name: Verify registry signatures
-        run: npm audit signatures --omit=dev
+        run: |
+          # registry.npmjs.org 的 attestation 端點偶爾回純文字 "OK"（2026-12-27 實測 FETCH_ERROR），加退避重試。
+          for i in 1 2 3 4; do npm audit signatures --omit=dev && exit 0; sleep $((i*10)); done; exit 1
